@@ -10,145 +10,50 @@ type Plan = 'free' | 'pro' | 'elite'
 
 const RANK: Record<Plan,number> = { free:0, pro:1, elite:2 }
 
-// Bandeau urgence dynamique
-function UrgencyBanner() {
-  const [count, setCount]   = useState(0)
-  const [secs,  setSecs]    = useState(0)
-
-  useEffect(() => {
-    // Nombre "live" de traders actifs (pseudo-aléatoire ancré sur l'heure)
-    const base = 12 + (new Date().getHours() % 8)
-    setCount(base)
-    // Compte à rebours vers la prochaine heure pile
-    const tick = () => {
-      const now = new Date()
-      setSecs(3600 - (now.getMinutes()*60 + now.getSeconds()))
-    }
-    tick()
-    const id = setInterval(tick, 1000)
-    return () => clearInterval(id)
-  }, [])
-
-  const m = String(Math.floor(secs / 60)).padStart(2,'0')
-  const s = String(secs % 60).padStart(2,'0')
-
-  return (
-    <div style={{ display:'flex', alignItems:'center', justifyContent:'center', background:'linear-gradient(135deg,rgba(220,38,38,0.08),rgba(255,58,92,0.05))', border:'1px solid rgba(220,38,38,0.2)', borderRadius:10, padding:'12px 20px', marginBottom:'2rem', flexWrap:'wrap', gap:12 }}>
-      <div style={{ display:'flex', alignItems:'center', gap:8 }}>
-        <span style={{ width:8, height:8, borderRadius:'50%', background:'#FF3A5C', animation:'pulse 1s infinite', display:'inline-block' }} />
-        <span style={{ fontFamily:HUD, fontSize:9, letterSpacing:1, color:'#FF3A5C' }}>🔥 {count} traders ont rejoint Pro cette semaine</span>
-      </div>
-      <div style={{ height:16, width:1, background:'rgba(255,255,255,0.1)' }} />
-      <div style={{ display:'flex', alignItems:'center', gap:8 }}>
-        <span style={{ fontFamily:HUD, fontSize:9, letterSpacing:1, color:'var(--tx3)' }}>Prochaine recharge crédits dans</span>
-        <span style={{ fontFamily:HUD, fontSize:13, fontWeight:900, color:'#C9A84C' }}>{m}:{s}</span>
-      </div>
-    </div>
-  )
-}
-
-// ─── Réduction annuelle : -2 mois offerts (≈ 17% d'économie) ────
-const ANNUAL_DISCOUNT = 10  // mois facturés sur 12
+// Prix validés : l'annuel équivaut à 10 mois facturés sur 12 (≈ 29 % d'économie).
 
 const PLANS = [
   {
-    key: 'free' as Plan, name: 'STARTER', price: '0', period: 'pour toujours',
-    color: '#888', featured: false, headline: 'Essayez gratuitement',
-    credits: 10, creditLabel: '10 crédits offerts',
+    key: 'free' as Plan, name: 'FREE', price: '0', period: 'pour toujours',
+    color: '#888', featured: false, headline: 'Pour découvrir ProfityX',
+    credits: 10, creditLabel: '10 crédits offerts à l’inscription',
     perks: [
-      { icon: 'ti-coin',         text: '10 crédits à l\'inscription' },
-      { icon: 'ti-chart-candle', text: '1 crédit = 1 analyse chart IA' },
-      { icon: 'ti-calendar',     text: 'Calendrier économique' },
-      { icon: 'ti-users',        text: 'Support communauté' },
+      { icon: 'ti-coin',         text: '10 crédits offerts une seule fois à l’inscription' },
+      { icon: 'ti-chart-candle', text: '1 crédit = 1 analyse standard de chart' },
+      { icon: 'ti-calendar',     text: 'Maximum 3 analyses par jour' },
     ],
-    missing: ['Analyse SMC professionnelle', 'Crédits mensuels renouvelés', 'Alertes push NFP/CPI'],
+    missing: [],
   },
   {
     key: 'pro' as Plan, name: 'PRO', price: '17 500', priceYear: '150 000', period: 'par mois', periodYear: 'par an',
-    color: '#00B890', featured: true, headline: '87% des traders actifs choisissent Pro',
-    promo: '🔥 POPULAIRE',
-    credits: 150, creditLabel: '150 crédits/mois',
+    color: '#00B890', featured: true, headline: 'Pour une activité régulière',
+    promo: 'POPULAIRE',
+    credits: 150, creditLabel: '150 crédits par mois',
     perks: [
       { icon: 'ti-coin',          text: '150 crédits renouvelés chaque mois' },
-      { icon: 'ti-sparkles',      text: '1 crédit = analyse SMC (Order Blocks, FVG, Liquidité)' },
-      { icon: 'ti-brain',         text: 'Analyse SMC professionnelle' },
-      { icon: 'ti-news',          text: 'Signaux annonces macroéconomiques' },
-      { icon: 'ti-bell-ringing',  text: 'Alertes push avant NFP, CPI, FOMC' },
-      { icon: 'ti-psychology',    text: 'Coaching psychologique sur les annonces' },
-      { icon: 'ti-history',       text: 'Historique 90 jours' },
-      { icon: 'ti-headset',       text: 'Support prioritaire WhatsApp' },
-      { icon: 'ti-robot',         text: 'EA Tracker MT5 inclus — suivi challenge temps réel' },
-      { icon: 'ti-dashboard',     text: 'Dashboard challenge Prop Firm (profit, DD, jours)' },
-      { icon: 'ti-shield-check',  text: 'Alertes automatiques avant breach de règles' },
+      { icon: 'ti-chart-candle',  text: '1 crédit = 1 analyse standard de chart' },
+      { icon: 'ti-refresh',       text: 'Crédits d’abonnement renouvelés chaque mois' },
     ],
     missing: [],
   },
   {
     key: 'elite' as Plan, name: 'ELITE', price: '35 000', priceYear: '300 000', period: 'par mois', periodYear: 'par an',
-    color: '#92671A', featured: false, headline: 'Pour les traders sérieux — tout sans limite',
-    credits: 600, creditLabel: '600 crédits/mois',
+    color: '#92671A', featured: false, headline: 'Pour les traders à fort volume',
+    credits: 600, creditLabel: '600 crédits par mois',
     perks: [
-      { icon: 'ti-coin',         text: '600 crédits renouvelés chaque mois (4× Pro)' },
-      { icon: 'ti-infinity',     text: 'Analyses chart & signaux — quota élevé' },
-      { icon: 'ti-crown',        text: 'Accès VIP anticipé aux nouvelles fonctions' },
-      { icon: 'ti-rocket',       text: 'Alertes prioritaires — avant les autres' },
-      { icon: 'ti-chart-candle', text: 'Tous les actifs : Forex, Crypto, Synthétiques, Or' },
-      { icon: 'ti-infinity',     text: 'Historique illimité' },
-      { icon: 'ti-psychology',   text: 'Coaching Elite personnalisé NFP/FOMC/CPI' },
-      { icon: 'ti-headset',      text: 'Support VIP 24h/7j — ligne dédiée' },
-      { icon: 'ti-robot',        text: 'Robot MT5 inclus — Trend-Follow + Prop Firm Guard auto' },
-      { icon: 'ti-shield-lock',  text: 'Guard adaptatif : lot réduit si DD s\'approche limite' },
-      { icon: 'ti-target-arrow', text: 'Stop automatique quand objectif de challenge atteint' },
-      { icon: 'ti-activity',     text: 'Dashboard challenge avancé + courbe d\'equity live' },
+      { icon: 'ti-coin',          text: '600 crédits renouvelés chaque mois' },
+      { icon: 'ti-chart-candle',  text: '1 crédit = 1 analyse standard de chart' },
+      { icon: 'ti-refresh',       text: 'Crédits d’abonnement renouvelés chaque mois' },
     ],
     missing: [],
   },
 ]
 
-const CREDIT_PACKS = [
-  {
-    credits: 30,
-    price: '2 000',
-    priceNum: 2000,
-    label: 'Starter',
-    badge: null,
-    color: '#00B890',
-    desc: 'Pour tester sans engagement',
-    perCredit: 67,
-  },
-  {
-    credits: 80,
-    price: '4 500',
-    priceNum: 4500,
-    label: 'Standard',
-    badge: '🔥 POPULAIRE',
-    color: '#00FFB2',
-    desc: 'Idéal pour le trader actif',
-    perCredit: 56,
-  },
-  {
-    credits: 200,
-    price: '9 900',
-    priceNum: 9900,
-    label: 'Pro One-shot',
-    badge: '⭐ MEILLEURE VALEUR',
-    color: '#C9A84C',
-    desc: 'Même crédits qu\'un mois Pro',
-    perCredit: 50,
-  },
-]
-
 const FAQS = [
-  { q: 'C\'est quoi un crédit ?',             r: '1 crédit = 1 analyse chart IA ou 1 signal news. Simple et transparent. Vous savez exactement ce que vous consommez.' },
-  { q: 'Les crédits expirent-ils ?',          r: 'Les crédits inclus dans un plan sont renouvelés chaque mois. Les crédits achetés en pack ne s\'expirent jamais.' },
-  { q: 'Puis-je acheter des crédits en plus ?', r: 'Oui. Des packs de crédits sont disponibles à tout moment, quel que soit votre plan. Ils s\'ajoutent à votre solde existant.' },
-  { q: 'Puis-je annuler à tout moment ?',     r: 'Oui. Depuis Paramètres → Abonnement → Annuler. Vous gardez vos crédits restants et l\'accès jusqu\'à la fin de la période.' },
-  { q: 'Quels actifs sont analysables ?',     r: 'Forex, Crypto, Indices Synthétiques Deriv, Or/Pétrole, Indices boursiers. Tout actif qui a un graphique.' },
-  { q: 'C\'est quoi le suivi challenge Prop Firm ?', r: 'Disponible en PRO et ELITE. Tu connectes ton compte MT5 via un EA (Expert Advisor) gratuit fourni. Le Dashboard ProfityX suit en temps réel ta balance, ton equity, ton drawdown journalier/total et tes jours de trading. Tu reçois une alerte avant tout breach de règles.' },
-  { q: 'L\'EA Tracker trade-t-il automatiquement ?', r: 'Non. L\'EA Tracker (inclus en PRO) ne passe aucun ordre. Il surveille uniquement ton compte et envoie les données à ProfityX. Tu gardes le contrôle total de tes trades.' },
-  { q: 'Et le Robot MT5 (plan ELITE) ?',      r: 'Le Robot MT5 est un Expert Advisor de trading automatique basé sur une stratégie Trend-Follow (EMA 50/200 + Stochastique). Il intègre un Prop Firm Guard : position sizing adaptatif, suspension automatique si le DD approche les limites, et arrêt quand l\'objectif est atteint. Résultats non garantis — backtestate toujours avant de l\'utiliser sur un vrai challenge.' },
-  { q: 'Le Robot garantit-il de passer un challenge ?', r: 'Non, et méfie-toi de quiconque garantit ça. Le Robot est un outil de discipline — il applique des règles de risk management strictes pour éviter les erreurs humaines. Ses performances dépendent des conditions de marché. Teste toujours sur compte démo d\'abord.' },
-  { q: 'Quelles prop firms sont compatibles ?', r: 'Toutes celles qui utilisent MetaTrader 5. L\'EA s\'adapte aux règles de n\'importe quel challenge (objectif, DD max journalier/total, jours minimum) via ses paramètres configurables.' },
+  { q: 'Combien coûte une analyse standard ?', r: 'Chaque analyse standard de graphique consomme exactement 1 crédit, quel que soit le plan.' },
+  { q: 'Combien de crédits sont inclus ?', r: 'Free reçoit 10 crédits à l’inscription. Pro inclut 150 crédits par mois et Elite 600 crédits par mois.' },
+  { q: 'Quelle est la limite du plan Free ?', r: 'Le plan Free est limité à 3 analyses standard par jour et à son solde de crédits disponible.' },
+  { q: 'Comment fonctionne le tarif annuel ?', r: 'L’abonnement annuel coûte 150 000 FCFA pour Pro ou 300 000 FCFA pour Elite. Cela revient à 10 mois au tarif mensuel, soit environ 29 % d’économie sur 12 mois.' },
 ]
 
 
@@ -163,7 +68,6 @@ export default function PricingPage() {
   const [billing,     setBilling]     = useState<'monthly'|'annual'>('monthly')
   const [currentPlan, setCurrentPlan] = useState<Plan>('free')
   const [loading,     setLoading]     = useState<Plan|null>(null)
-  const [loadingPack, setLoadingPack] = useState<string|null>(null)
   const [token,       setToken]       = useState('')
   const [balance,     setBalance]     = useState<number|null>(null)
   const [toast,       setToast]       = useState<{msg:string;ok:boolean}|null>(null)
@@ -172,8 +76,8 @@ export default function PricingPage() {
     supabasePublic.auth.getSession().then(async ({ data }) => {
       if (!data.session) return
       setToken(data.session.access_token)
-      const { data: p } = await supabasePublic.from('profiles').select('user_plan').eq('id', data.session.user.id).single()
-      if (p?.user_plan) setCurrentPlan(p.user_plan as Plan)
+      const { data: plan } = await supabasePublic.rpc('current_tier')
+      if (plan) setCurrentPlan(plan as Plan)
       // Solde crédits
       const res  = await fetch('/api/credits', { headers: { Authorization: `Bearer ${data.session.access_token}` } })
       const json = await res.json()
@@ -181,7 +85,6 @@ export default function PricingPage() {
     })
     const urlP = new URLSearchParams(window.location.search)
     if (urlP.get('subscription') === 'cancelled') showToast('⚠ Paiement annulé — votre plan n\'a pas changé', false)
-    if (urlP.get('credits') === 'success') showToast('✅ Crédits ajoutés à votre solde !', true)
   }, [])
 
   const showToast = (msg:string, ok:boolean) => {
@@ -197,7 +100,7 @@ export default function PricingPage() {
     try {
       const res  = await fetch('/api/payment/checkout', {
         method:'POST', headers:{'Content-Type':'application/json', Authorization:`Bearer ${token}`},
-        body: JSON.stringify({ plan: planKey }),
+        body: JSON.stringify({ plan: planKey, billingCycle: billing }),
       })
       const json = await res.json()
       if (json.success && json.redirectUrl) {
@@ -212,30 +115,6 @@ export default function PricingPage() {
       }
     } catch { showToast('Erreur réseau — réessayez', false) }
     setLoading(null)
-  }
-
-  const handleCreditPack = async (packKey: string) => {
-    if (!token) { window.location.href = '/login'; return }
-    setLoadingPack(packKey)
-    try {
-      const res  = await fetch('/api/payment/checkout-pack', {
-        method:'POST', headers:{'Content-Type':'application/json', Authorization:`Bearer ${token}`},
-        body: JSON.stringify({ packKey }),
-      })
-      const json = await res.json()
-      if (json.success && json.redirectUrl) {
-        if (json.fallback) {
-          showToast('💬 Redirection vers WhatsApp pour finaliser votre commande...', true)
-          setTimeout(() => window.open(json.redirectUrl,'_blank'), 800)
-        } else {
-          showToast('✅ Redirection vers GeniusPay...', true)
-          setTimeout(() => { window.location.href = json.redirectUrl }, 800)
-        }
-      } else {
-        showToast(json.error ?? 'Erreur — réessayez', false)
-      }
-    } catch { showToast('Erreur réseau — réessayez', false) }
-    setLoadingPack(null)
   }
 
   return (
@@ -270,22 +149,17 @@ export default function PricingPage() {
             TRADEZ AVEC L'IA.<br /><span style={{ color:'var(--ac)' }}>PAYEZ CE QUE VOUS UTILISEZ.</span>
           </h1>
           <p style={{ fontFamily:BODY, fontSize:16, color:'var(--tx2)', maxWidth:540, margin:'0 auto' }}>
-            1 crédit = 1 analyse chart ou 1 signal news. Choisissez votre plan, achetez des crédits supplémentaires si besoin.
+            Une analyse standard de graphique consomme 1 crédit. Free reçoit 10 crédits à l’inscription (maximum 3 analyses/jour) ; Pro et Elite reçoivent leurs crédits chaque mois.
           </p>
         </div>
-
-        {/* Bandeau urgence */}
-        <UrgencyBanner />
 
         {/* Comment fonctionnent les crédits */}
         <div style={{ background:'color-mix(in srgb, var(--ac) 5%, var(--bg1))', border:'1px solid color-mix(in srgb, var(--ac) 20%, transparent)', borderRadius:12, padding:'1.5rem', marginBottom:'2rem' }}>
           <div style={{ fontFamily:HUD, fontSize:10, letterSpacing:2, color:'var(--ac)', marginBottom:'1rem', textAlign:'center' }}>🪙 COMMENT FONCTIONNENT LES CRÉDITS ?</div>
           <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(200px, 1fr))', gap:16, textAlign:'center' }}>
             {[
-              { icon:'ti-chart-candle', title:'1 crédit = 1 analyse',  desc:'Chaque analyse de chart IA consomme 1 crédit, quel que soit le plan.' },
-              { icon:'ti-news',         title:'1 crédit = 1 signal',   desc:'Chaque signal d\'annonce macro (NFP, CPI, FOMC...) consomme 1 crédit.' },
-              { icon:'ti-refresh',      title:'Recharge mensuelle',    desc:'Les crédits inclus dans votre plan sont renouvelés le 1er de chaque mois.' },
-              { icon:'ti-shopping-bag', title:'Packs supplémentaires', desc:'Achetez des crédits à tout moment. Ils s\'accumulent et n\'expirent jamais.' },
+              { icon:'ti-chart-candle', title:'1 crédit = 1 analyse standard',  desc:'Chaque analyse standard de graphique consomme 1 crédit.' },
+              { icon:'ti-refresh',      title:'Recharge mensuelle',    desc:'Les plans Pro et Elite incluent un quota mensuel de crédits, renouvelé chaque mois.' },
             ].map(c => (
               <div key={c.title}>
                 <i className={'ti '+c.icon} style={{ fontSize:22, color:'var(--ac)', display:'block', marginBottom:8 }} />
@@ -312,7 +186,7 @@ export default function PricingPage() {
                   : <span style={{ display:'flex', alignItems:'center', gap:6 }}>
                       {lang === 'en' ? 'ANNUAL' : 'ANNUEL'}
                       <span style={{ fontSize:7, background:'rgba(0,255,178,0.15)', padding:'2px 7px', borderRadius:4, color:'var(--ac)' }}>
-                        {lang === 'en' ? '2 MONTHS FREE' : '2 MOIS OFFERTS'}
+                        {lang === 'en' ? 'SAVE 29%' : 'ÉCONOMISEZ 29 %'}
                       </span>
                     </span>
                 }
@@ -346,7 +220,7 @@ export default function PricingPage() {
                   <span style={{ fontFamily:HUD, fontSize:28, fontWeight:900, color:'var(--tx0)', lineHeight:1 }}>{billing === 'annual' && (plan as {priceYear?: string}).priceYear ? (plan as {priceYear?: string}).priceYear! : plan.price}</span>
                   <span style={{ fontFamily:BODY, fontSize:13, color:'var(--tx3)' }}>FCFA</span>
                 </div>
-                <div style={{ fontFamily:BODY, fontSize:12, color:'var(--tx3)', marginBottom:'1rem' }}>{billing === 'annual' && (plan as {periodYear?: string}).periodYear ? (plan as {periodYear?: string}).periodYear! : plan.period}</div>
+                <div style={{ fontFamily:BODY, fontSize:12, color:'var(--tx3)', marginBottom:'1rem' }}>{billing === 'annual' && (plan as {periodYear?: string}).periodYear ? (plan as {periodYear?: string}).periodYear! : plan.period}{billing === 'annual' && plan.key !== 'free' ? ` · ${plan.key === 'pro' ? '12 500' : '25 000'} FCFA/mois équivalent` : ''}</div>
 
                 {/* Badge crédits */}
                 <div style={{ display:'inline-flex', alignItems:'center', gap:6, background:`color-mix(in srgb, ${c} 10%, transparent)`, border:`1px solid color-mix(in srgb, ${c} 25%, transparent)`, borderRadius:6, padding:'6px 12px', marginBottom:'1.25rem' }}>
@@ -390,74 +264,6 @@ export default function PricingPage() {
           })}
         </div>
 
-        {/* Packs de crédits supplémentaires */}
-        <div style={{ marginBottom:'2rem' }}>
-          <div style={{ textAlign:'center', marginBottom:'1.5rem' }}>
-            <div style={{ fontFamily:HUD, fontSize:9, letterSpacing:3, color:'var(--ac2)', marginBottom:8 }}>SANS ABONNEMENT</div>
-            <div style={{ fontFamily:HUD, fontSize:18, color:'var(--tx0)', marginBottom:6 }}>PACKS DE CRÉDITS</div>
-            <div style={{ fontFamily:BODY, fontSize:14, color:'var(--tx3)' }}>N'expirent jamais · Cumulables avec votre plan · Paiement unique</div>
-          </div>
-          <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))', gap:16 }}>
-            {CREDIT_PACKS.map(pack => (
-              <div key={pack.credits} style={{ background:'var(--bg1)', border:`1px solid ${pack.badge ? pack.color + '40' : 'var(--bd)'}`, borderRadius:12, padding:'1.5rem', position:'relative', textAlign:'center', display:'flex', flexDirection:'column', gap:0 }}>
-
-                {/* Badge populaire */}
-                {pack.badge && (
-                  <div style={{ position:'absolute', top:-12, left:'50%', transform:'translateX(-50%)', background:`var(--bg0)`, border:`1px solid ${pack.color}40`, color:pack.color, fontFamily:HUD, fontSize:7, letterSpacing:1, padding:'4px 12px', borderRadius:10, whiteSpace:'nowrap' }}>
-                    {pack.badge}
-                  </div>
-                )}
-
-                {/* Nom */}
-                <div style={{ fontFamily:HUD, fontSize:8, letterSpacing:2, color:'var(--tx3)', marginBottom:12, marginTop: pack.badge ? 8 : 0 }}>{pack.label.toUpperCase()}</div>
-
-                {/* Crédits en grand */}
-                <div style={{ fontFamily:HUD, fontSize:48, fontWeight:900, color:pack.color, lineHeight:1, marginBottom:4 }}>{pack.credits}</div>
-                <div style={{ fontFamily:HUD, fontSize:9, letterSpacing:2, color:'var(--tx3)', marginBottom:16 }}>CRÉDITS</div>
-
-                {/* Prix */}
-                <div style={{ fontFamily:HUD, fontSize:22, fontWeight:900, color:'var(--tx0)', marginBottom:2 }}>
-                  {pack.price} <span style={{ fontSize:12, fontWeight:400, color:'var(--tx3)' }}>FCFA</span>
-                </div>
-                <div style={{ fontFamily:BODY, fontSize:12, color:'var(--tx3)', marginBottom:6 }}>
-                  {pack.perCredit} FCFA / crédit
-                </div>
-                <div style={{ fontFamily:BODY, fontSize:12, color:'var(--tx2)', marginBottom:20, flex:1 }}>{pack.desc}</div>
-
-                {/* Économie vs Starter */}
-                {pack.credits > 30 && (
-                  <div style={{ fontFamily:HUD, fontSize:7, letterSpacing:1, color:pack.color, background:`${pack.color}10`, border:`1px solid ${pack.color}20`, borderRadius:4, padding:'4px 8px', marginBottom:12 }}>
-                    -{Math.round((1 - pack.perCredit / 67) * 100)}% vs Starter
-                  </div>
-                )}
-
-                {/* Bouton achat */}
-                <button
-                  onClick={() => handleCreditPack(
-                    pack.credits === 30 ? 'starter' : pack.credits === 80 ? 'standard' : 'pro_oneshot'
-                  )}
-                  disabled={loadingPack !== null}
-                  style={{ display:'flex', alignItems:'center', justifyContent:'center', gap:8, width:'100%', background:`color-mix(in srgb, ${pack.color} 15%, transparent)`, border:`1px solid color-mix(in srgb, ${pack.color} 40%, transparent)`, color:pack.color, fontFamily:HUD, fontSize:9, letterSpacing:1, fontWeight:700, padding:'12px', borderRadius:7, cursor:'pointer', transition:'all .2s', opacity: loadingPack ? .6 : 1 }}>
-                  {loadingPack === (pack.credits === 30 ? 'starter' : pack.credits === 80 ? 'standard' : 'pro_oneshot')
-                    ? '⏳ REDIRECTION...'
-                    : '⚡ ACHETER MAINTENANT'
-                  }
-                </button>
-              </div>
-            ))}
-          </div>
-
-          {/* Note explicative */}
-          <div style={{ marginTop:'1rem', background:'rgba(0,255,178,0.04)', border:'1px solid rgba(0,255,178,0.1)', borderRadius:8, padding:'12px 16px', display:'flex', alignItems:'center', gap:10 }}>
-            <span style={{ fontSize:18, flexShrink:0 }}>💡</span>
-            <div style={{ fontFamily:BODY, fontSize:13, color:'var(--tx2)', lineHeight:1.6 }}>
-              Les packs sont activés manuellement dans les <strong style={{ color:'var(--ac)' }}>24h</strong> après réception du paiement.
-              Paiement accepté : <strong>Wave · Orange Money · MTN · Visa/Mastercard</strong>.
-              Les crédits s'ajoutent à votre solde existant et n'expirent jamais.
-            </div>
-          </div>
-        </div>
-
         {/* Comparatif */}
         <div style={{ background:'var(--bg1)', border:'1px solid var(--bd)', borderRadius:12, padding:'1.5rem', marginBottom:'2rem', overflowX:'auto' }}>
           <div style={{ fontFamily:HUD, fontSize:10, letterSpacing:2, color:'var(--tx0)', marginBottom:'1.25rem', textAlign:'center' }}>TABLEAU COMPARATIF</div>
@@ -473,14 +279,8 @@ export default function PricingPage() {
               {[
                 ['Crédits inclus',         '10 à l\'inscription', '150 / mois', '600 / mois'],
                 ['Recharge mensuelle',      '—',        '✅',          '✅'],
-                ['Analyse chart IA',        '1 crédit', '1 crédit',   '1 crédit'],
-                ['Signal news macro',       '1 crédit', '1 crédit',   '1 crédit'],
-                ['Analyse SMC avancée',     '❌',        '✅',          '✅'],
-                ['Alertes push NFP/CPI',    '❌',        '✅',          '✅ Prioritaires'],
-                ['Coaching psychologique',  '❌',        '✅',          '✅ Personnalisé'],
-                ['Historique',              '7 jours',  '90 jours',   'Illimité'],
-                ['Packs crédits',           '✅',        '✅',          '✅'],
-                ['Support',                 'Communauté','WhatsApp',  'VIP 24h/7j'],
+                ['Analyse chart standard', '1 crédit', '1 crédit', '1 crédit'],
+                ['Limite journalière',      '3 analyses/jour', '—', '—'],
               ].map((row) => (
                 <tr key={row[0]} style={{ borderBottom:'1px solid var(--bd)' }}>
                   {row.map((cell, i) => (
@@ -497,7 +297,7 @@ export default function PricingPage() {
           <div style={{ position:'absolute', top:0, left:0, right:0, height:2, background:'linear-gradient(90deg, transparent, var(--ac), var(--ac2), transparent)' }} />
           <div style={{ fontFamily:HUD, fontSize:12, color:'var(--ac)', letterSpacing:1, marginBottom:8 }}>💡 LE SAVIEZ-VOUS ?</div>
           <p style={{ fontFamily:BODY, fontSize:15, color:'var(--tx1)', lineHeight:1.7, maxWidth:560, margin:'0 auto 1.25rem' }}>
-            Un trader qui rate un NFP faute de préparation perd en moyenne <strong style={{ color:'var(--red)' }}>5× le prix d'un mois Pro</strong>. Avec 150 crédits, vous avez toutes vos analyses du mois pour moins de 120 FCFA chacune.
+            Une analyse standard consomme 1 crédit. Pro inclut 150 crédits par mois et Elite en inclut 600, avec des limites de consommation claires.
           </p>
           <a href="#" onClick={e=>{e.preventDefault();handleUpgrade('pro')}} style={{ display:'inline-flex', alignItems:'center', gap:8, background:'var(--ac)', color:'#020408', fontFamily:HUD, fontSize:10, letterSpacing:2, fontWeight:700, padding:'13px 28px', borderRadius:6, textDecoration:'none' }}>
             <i className="ti ti-rocket" style={{ fontSize:14 }} />PASSER PRO — 150 CRÉDITS/MOIS

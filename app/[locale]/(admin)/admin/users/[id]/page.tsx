@@ -6,8 +6,8 @@ export const metadata = { title: "Profil utilisateur — Admin ProfityX" };
 
 type Props = { params: Promise<{ id: string }> };
 
-const HUD    = "'Orbitron', monospace";
-const BODY   = "'Rajdhani', sans-serif";
+const HUD    = "'Archivo Variable', sans-serif";
+const BODY   = "'Source Sans 3 Variable', sans-serif";
 const SURFACE = "#0a0f1a";
 const BORDER  = "rgba(0,255,178,0.08)";
 const GREEN   = "#00FFB2";

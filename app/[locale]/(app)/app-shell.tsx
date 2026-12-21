@@ -5,8 +5,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { logout } from "@/app/[locale]/(auth)/actions";
 
-const HUD = "'Orbitron', monospace";
-const BODY = "'Rajdhani', sans-serif";
+const HUD = "'Archivo Variable', sans-serif";
+const BODY = "'Source Sans 3 Variable', sans-serif";
 
 const BG      = "#020408";
 const SURFACE = "#0a0f1a";
@@ -107,7 +107,7 @@ export function AppShell({
 
       {/* Upgrade banner */}
       <div style={{ padding: "12px", borderTop: `1px solid ${BORDER}` }}>
-        <Link href={`/${locale}/billing`}
+        <Link href={`/${locale}/pricing`}
           style={{
             display: "block", textAlign: "center", padding: "10px 16px",
             borderRadius: 10, textDecoration: "none",
@@ -158,10 +158,6 @@ export function AppShell({
 
   return (
     <>
-      <link
-        href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;400;500;600;700&display=swap"
-        rel="stylesheet"
-      />
       <div style={{ display: "flex", minHeight: "100vh", background: BG, fontFamily: BODY }}>
         {/* Mobile toggle */}
         <button

@@ -1,0 +1,6 @@
+.shell { display: flex; min-height: 100vh; }
+.main { flex: 1; min-width: 0; min-height: 100vh; overflow-x: hidden; overflow-y: auto; }
+@media (max-width: 760px) {
+  .shell { display: block !important; }
+  .main { min-height: auto; }
+}

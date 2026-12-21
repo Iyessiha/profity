@@ -7,7 +7,6 @@ export const dynamic = 'force-dynamic'
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter }                         from 'next/navigation'
 import { supabasePublic }                    from '@/lib/supabase'
-import PaymentMethods                         from '@/components/dashboard/PaymentMethods'
 import {
   registerSW, requestPermission,
   subscribeToPush, unsubscribeFromPush,
@@ -31,6 +30,8 @@ interface Profile {
   notifications_email:  boolean
   notifications_push:   boolean
   analyses_used:        number
+  daily_analyses_used:  number
+  credits_balance:      number
   news_used:            number
   reset_at:             string
 }
@@ -92,13 +93,46 @@ export default function SettingsPage() {
       if (!session) { router.push('/login'); return }
       setToken(session.access_token)
 
-      const { data: p } = await supabasePublic
-        .from('profiles')
-        .select('*')
-        .eq('id', session.user.id)
-        .single()
+      const todayUtc = new Date().toISOString().slice(0, 10)
+      const [{ data: p }, { data: prefs }, { data: tier }, { data: used }, { data: daily }, { data: wallet }] = await Promise.all([
+        supabasePublic.from('profiles')
+          .select('id,public_id,display_name,email,phone,country,avatar_url')
+          .eq('id', session.user.id).single(),
+        supabasePublic.from('user_preferences')
+          .select('locale,currency,timezone').eq('user_id', session.user.id).single(),
+        supabasePublic.rpc('current_tier'),
+        supabasePublic.rpc('analyses_used_this_month', { for_user: session.user.id }),
+        supabasePublic.from('analysis_daily_usage').select('analyses')
+          .eq('user_id', session.user.id).eq('usage_date', todayUtc).maybeSingle(),
+        supabasePublic.from('credit_wallets').select('balance')
+          .eq('user_id', session.user.id).maybeSingle(),
+      ])
 
-      if (p) setProfile({ ...p, email: p.email ?? session.user.email ?? '' })
+      if (p) {
+        const nextMonth = new Date()
+        nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1, 1)
+        nextMonth.setUTCHours(0, 0, 0, 0)
+        setProfile({
+          id: p.id,
+          public_id: p.public_id,
+          full_name: p.display_name ?? '',
+          email: p.email ?? session.user.email ?? '',
+          phone: p.phone ?? '',
+          locale: prefs?.locale ?? 'fr',
+          currency: prefs?.currency ?? 'XOF',
+          country: p.country ?? 'CI',
+          timezone: prefs?.timezone ?? 'Africa/Abidjan',
+          avatar_url: p.avatar_url ?? '',
+          user_plan: String(tier ?? 'free'),
+          notifications_email: false,
+          notifications_push: false,
+          analyses_used: Number(used ?? 0),
+          daily_analyses_used: Number(daily?.analyses ?? 0),
+          credits_balance: Number(wallet?.balance ?? 0),
+          news_used: 0,
+          reset_at: nextMonth.toISOString(),
+        })
+      }
       setLoading(false)
 
       // État push — protégé contre les erreurs (VAPID non configuré, SW non supporté)
@@ -154,20 +188,20 @@ export default function SettingsPage() {
     setSaving(true)
     setError(null)
 
-    const { error: e } = await supabasePublic
-      .from('profiles')
-      .update({
-        full_name:           profile.full_name,
-        phone:               profile.phone,
-        locale:              profile.locale,
-        currency:            profile.currency,
-        country:             profile.country,
-        timezone:            profile.timezone,
-        avatar_url:          profile.avatar_url,
-        notifications_email: profile.notifications_email,
-        notifications_push:  profile.notifications_push,
-      })
-      .eq('id', profile.id)
+    const [{ error: profileError }, { error: preferencesError }] = await Promise.all([
+      supabasePublic.from('profiles').update({
+        display_name: profile.full_name,
+        phone: profile.phone || null,
+        country: profile.country || null,
+        avatar_url: profile.avatar_url || null,
+      }).eq('id', profile.id),
+      supabasePublic.from('user_preferences').update({
+        locale: profile.locale,
+        currency: profile.currency,
+        timezone: profile.timezone,
+      }).eq('user_id', profile.id),
+    ])
+    const e = profileError ?? preferencesError
 
     if (e) { setError(e.message) }
     else   { setSaved(true); setTimeout(() => setSaved(false), 3000) }
@@ -198,12 +232,6 @@ export default function SettingsPage() {
         setPushSubscribed(true)
         setProfile(prev => prev ? { ...prev, notifications_push: true } : prev)
 
-        // Sauvegarder en DB
-        await supabasePublic
-          .from('profiles')
-          .update({ notifications_push: true })
-          .eq('id', profile!.id)
-
       } else {
         // Désactiver
         const sub = await swReg.pushManager.getSubscription()
@@ -215,10 +243,6 @@ export default function SettingsPage() {
         setPushSubscribed(false)
         setProfile(prev => prev ? { ...prev, notifications_push: false } : prev)
 
-        await supabasePublic
-          .from('profiles')
-          .update({ notifications_push: false })
-          .eq('id', profile!.id)
       }
     } catch (err: unknown) {
       setError((err as Error).message)
@@ -476,54 +500,6 @@ export default function SettingsPage() {
           {/* ── NOTIFICATIONS ─────────────────────────────── */}
           {tab === 'notifications' && (
             <div>
-              {/* ── TELEGRAM ─────────────────────────────── */}
-              <div style={cardStyle}>
-                <div style={{ fontFamily:HUD, fontSize:10, letterSpacing:2, color:'#00D4FF', marginBottom:'0.75rem' }}>
-                  📱 ALERTES TELEGRAM
-                </div>
-
-                {plan === 'free' ? (
-                  <div style={{ background:'rgba(255,255,255,0.03)', border:'1px solid rgba(255,255,255,0.07)', borderRadius:8, padding:'1rem', textAlign:'center' }}>
-                    <div style={{ fontFamily:BODY, fontSize:14, color:'var(--tx2)', marginBottom:12 }}>
-                      Recevez vos signaux directement sur Telegram.
-                    </div>
-                    <a href="/pricing" style={{ fontFamily:HUD, fontSize:8, letterSpacing:2, color:'#020408', background:'#00FFB2', padding:'9px 18px', borderRadius:4, textDecoration:'none', fontWeight:700 }}>
-                      PASSER EN PRO →
-                    </a>
-                  </div>
-                ) : (
-                  <div style={{ display:'flex', flexDirection:'column', gap:14 }}>
-                    {/* Badge limite */}
-                    <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', flexWrap:'wrap', gap:8 }}>
-                      <div style={{ fontFamily:BODY, fontSize:14, color:'var(--tx1)' }}>
-                        {plan === 'elite'
-                          ? '✅ Alertes illimitées — Plan ELITE'
-                          : '⚡ 3 alertes/mois incluses — Plan PRO'}
-                      </div>
-                      {plan === 'pro' && (
-                        <a href="/pricing" style={{ fontFamily:HUD, fontSize:7, letterSpacing:2, color:'#C9A84C', border:'1px solid rgba(201,168,76,0.3)', padding:'4px 12px', borderRadius:4, textDecoration:'none' }}>
-                          ILLIMITÉ EN ELITE
-                        </a>
-                      )}
-                    </div>
-
-                    {/* Instructions connexion */}
-                    <div style={{ background:'rgba(0,212,255,0.04)', border:'1px solid rgba(0,212,255,0.12)', borderRadius:8, padding:'1rem' }}>
-                      <div style={{ fontFamily:HUD, fontSize:8, letterSpacing:2, color:'rgba(0,212,255,0.7)', marginBottom:10 }}>COMMENT CONNECTER</div>
-                      <div style={{ display:'flex', flexDirection:'column', gap:8, fontFamily:BODY, fontSize:13, color:'var(--tx2)' }}>
-                        <div>1. Ouvrez Telegram et cherchez <strong style={{ color:'#00D4FF' }}>@ProfityXBot</strong></div>
-                        <div>2. Envoyez la commande <strong style={{ color:'#00D4FF' }}>/start</strong></div>
-                        <div>3. Copiez votre <strong>Chat ID</strong> reçu en réponse</div>
-                        <div>4. Collez-le ci-dessous</div>
-                      </div>
-                    </div>
-
-                    {/* Input Chat ID */}
-                    <TelegramConnect plan={plan as string} />
-                  </div>
-                )}
-              </div>
-
               {/* Push Web */}
               <div style={cardStyle}>
                 <div style={{ fontFamily:HUD, fontSize:10, letterSpacing:2, color:'#00D4FF', marginBottom:'1.25rem' }}>
@@ -625,36 +601,6 @@ export default function SettingsPage() {
                 )}
               </div>
 
-              {/* Email */}
-              <div style={cardStyle}>
-                <div style={{ fontFamily:HUD, fontSize:10, letterSpacing:2, color:'#00D4FF', marginBottom:'1.25rem' }}>
-                  NOTIFICATIONS EMAIL
-                </div>
-                <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between' }}>
-                  <div>
-                    <div style={{ fontFamily:HUD, fontSize:11, color:'var(--tx0)', letterSpacing:1, marginBottom:4 }}>
-                      RÉCAPITULATIF HEBDOMADAIRE
-                    </div>
-                    <div style={{ fontFamily:BODY, fontSize:13, color:'var(--tx3)' }}>
-                      Résumé de vos analyses et performances chaque lundi.
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => setProfile(p => p ? {...p, notifications_email: !p.notifications_email} : p)}
-                    style={{
-                      width:52, height:28, borderRadius:14,
-                      background: profile?.notifications_email ? '#00FFB2' : 'var(--bg2)',
-                      border:'none', cursor:'pointer', position:'relative', transition:'background .3s', flexShrink:0,
-                    }}>
-                    <div style={{
-                      width:22, height:22, borderRadius:'50%', background:'#fff',
-                      position:'absolute', top:3,
-                      left: profile?.notifications_email ? 27 : 3,
-                      transition:'left .3s',
-                    }} />
-                  </button>
-                </div>
-              </div>
             </div>
           )}
 
@@ -676,10 +622,10 @@ export default function SettingsPage() {
                     </div>
                     <div style={{ fontFamily:BODY, fontSize:13, color:'var(--tx3)' }}>
                       {profile?.user_plan === 'free'
-                        ? `${profile.analyses_used}/3 analyses · ${profile.news_used}/5 signaux news utilisés ce mois`
+                        ? `${profile.daily_analyses_used}/3 analyses aujourd’hui · ${profile.credits_balance} crédits disponibles`
                         : profile?.user_plan === 'pro'
-                        ? `${profile?.analyses_used ?? 0}/100 analyses utilisées ce mois`
-                        : 'Analyses et signaux illimités'}
+                        ? `${profile.analyses_used}/150 analyses standard utilisées ce mois · ${profile.credits_balance} crédits disponibles`
+                        : `${profile?.analyses_used ?? 0}/600 analyses standard utilisées ce mois · ${profile?.credits_balance ?? 0} crédits disponibles`}
                     </div>
                   </div>
                   {profile?.user_plan === 'free' && (
@@ -692,40 +638,48 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-              {/* Moyens de paiement + renouvellement */}
-              <PaymentMethods hasSubscription={profile?.user_plan !== 'free'} />
+              {/* Les paiements sont ponctuels et le renouvellement est manuel. */}
+              <div style={cardStyle}>
+                <div style={{ fontFamily:HUD, fontSize:10, letterSpacing:2, color:'#00D4FF', marginBottom:'0.75rem' }}>
+                  PAIEMENT & RENOUVELLEMENT
+                </div>
+                <div style={{ fontFamily:BODY, fontSize:13, color:'var(--tx2)', lineHeight:1.6 }}>
+                  Aucun prélèvement automatique. Pour poursuivre après la période payée, choisissez à nouveau votre formule depuis la page Tarifs.
+                </div>
+                <a href="/pricing" style={{ display:'inline-block', marginTop:12, color:'#00FFB2', fontFamily:HUD, fontSize:9, letterSpacing:1 }}>
+                  VOIR LES TARIFS →
+                </a>
+              </div>
 
               {/* Quota visuel */}
               <div style={cardStyle}>
                 <div style={{ fontFamily:HUD, fontSize:10, letterSpacing:2, color:'#00D4FF', marginBottom:'1.25rem' }}>
-                  UTILISATION DU MOIS
+                  QUOTA D’ANALYSES
                 </div>
-                {[
-                  { label:'Analyses de charts', used: profile?.analyses_used ?? 0, max: profile?.user_plan === 'free' ? 3 : profile?.user_plan === 'pro' ? 100 : 999, color:'#00FFB2' },
-                  { label:'Signaux news',        used: profile?.news_used     ?? 0, max: profile?.user_plan === 'free' ? 5 : 999, color:'#00D4FF' },
-                ].map(q => {
-                  const pct = Math.min(100, (q.used / q.max) * 100)
-                  const isUnlimited = q.max >= 999
+                {(() => {
+                  const free = profile?.user_plan === 'free'
+                  const used = free ? (profile?.daily_analyses_used ?? 0) : (profile?.analyses_used ?? 0)
+                  const max = free ? 3 : profile?.user_plan === 'pro' ? 150 : 600
+                  const pct = Math.min(100, (used / max) * 100)
                   return (
-                    <div key={q.label} style={{ marginBottom:16 }}>
+                    <div>
                       <div style={{ display:'flex', justifyContent:'space-between', marginBottom:6 }}>
-                        <span style={{ fontFamily:BODY, fontSize:13, color:'var(--tx2)' }}>{q.label}</span>
-                        <span style={{ fontFamily:HUD, fontSize:10, color:q.color }}>
-                          {isUnlimited ? '∞' : `${q.used} / ${q.max}`}
+                        <span style={{ fontFamily:BODY, fontSize:13, color:'var(--tx2)' }}>
+                          {free ? 'Analyses standard aujourd’hui' : 'Analyses standard ce mois'}
                         </span>
+                        <span style={{ fontFamily:HUD, fontSize:10, color:'#00FFB2' }}>{used} / {max}</span>
                       </div>
                       <div style={{ height:4, background:'var(--bg2)', borderRadius:2, overflow:'hidden' }}>
-                        <div style={{
-                          height:'100%', borderRadius:2, transition:'width .5s',
-                          width: isUnlimited ? '20%' : `${pct}%`,
-                          background: pct > 80 ? '#FF3A5C' : q.color,
-                        }} />
+                        <div style={{ height:'100%', borderRadius:2, transition:'width .5s', width:`${pct}%`, background:pct > 80 ? '#FF3A5C' : '#00FFB2' }} />
+                      </div>
+                      <div style={{ fontFamily:BODY, fontSize:12, color:'var(--tx3)', marginTop:10 }}>
+                        Solde actuel : {profile?.credits_balance ?? 0} crédits · 1 analyse standard = 1 crédit.
                       </div>
                     </div>
                   )
-                })}
-                <div style={{ fontFamily:HUD, fontSize:8, color:'var(--tx3)', letterSpacing:2, marginTop:8 }}>
-                  RESET LE 1er DU MOIS
+                })()}
+                <div style={{ fontFamily:BODY, fontSize:11, color:'var(--tx3)', marginTop:12 }}>
+                  Le quota Free est journalier ; les quotas Pro et Elite sont mensuels.
                 </div>
               </div>
             </div>

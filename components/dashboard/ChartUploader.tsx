@@ -158,8 +158,8 @@ export default function ChartUploader({ locale, plan = 'free', analysesLeft }: P
               <i className="ti ti-crown" style={{ fontSize: 22, color: '#C9A84C', flexShrink: 0 }} aria-hidden="true" />
               <div style={{ flex: 1, minWidth: 180, fontFamily: BODY, fontSize: 14, color: 'rgba(232,244,248,0.6)' }}>
                 {locale === 'fr'
-                  ? 'Passez Elite pour des analyses illimitées et des alertes prioritaires.'
-                  : 'Go Elite for unlimited analyses and priority alerts.'}
+                  ? 'Elite inclut 600 crédits par mois ; une analyse standard coûte 1 crédit.'
+                  : 'Elite includes 600 credits per month; one standard analysis costs one credit.'}
               </div>
               <a href="/pricing" style={{
                 background: 'transparent', border: '1px solid rgba(201,168,76,0.4)', color: '#C9A84C',
@@ -412,9 +412,8 @@ export default function ChartUploader({ locale, plan = 'free', analysesLeft }: P
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
             {[
-              { icon: 'ti-bell-ringing', fr: 'Alertes push temps réel', en: 'Real-time push alerts' },
-              { icon: 'ti-history',      fr: 'Historique 90 jours',     en: '90-day history' },
-              { icon: 'ti-infinity',     fr: 'Signaux news illimités',  en: 'Unlimited news signals' },
+              { icon: 'ti-sparkles', fr: 'Analyse SMC avancée', en: 'Advanced SMC analysis' },
+              { icon: 'ti-coin',     fr: 'Crédits mensuels inclus', en: 'Monthly credits included' },
             ].map(f => (
               <a key={f.fr} href="/pricing" style={{
                 position: 'relative', background: '#06090F', border: '1px solid rgba(201,168,76,0.15)',

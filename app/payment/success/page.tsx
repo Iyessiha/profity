@@ -20,19 +20,24 @@ export default function PaymentSuccess() {
     ;(async () => {
       const { data:{ session } } = await supabasePublic.auth.getSession()
       if (!session) return
-      const { data:p } = await supabasePublic.from('profiles').select('user_plan,full_name').eq('id', session.user.id).single()
-      if (p) { setPlan(p.user_plan as string); setName((p.full_name as string)?.split(' ')[0] || 'Trader') }
-      const { data:c } = await supabasePublic.from('credits').select('balance').eq('user_id', session.user.id).single()
-      if (c) setCredits((c as { balance:number }).balance)
+      const [{ data: tier }, { data: profile }, { data: wallet }] = await Promise.all([
+        supabasePublic.rpc('current_tier'),
+        supabasePublic.from('profiles').select('display_name').eq('id', session.user.id).single(),
+        supabasePublic.from('credit_wallets').select('balance').eq('user_id', session.user.id).maybeSingle(),
+      ])
+      if (tier) setPlan(tier as string)
+      if (profile?.display_name) setName(profile.display_name.split(' ')[0])
+      if (wallet) setCredits(wallet.balance)
     })()
     setTimeout(() => setConfetti(false), 4000)
   }, [])
 
   const PLAN_CONFIG: Record<string,{label:string;color:string;icon:string;credits:number}> = {
+    free:  { label:'FREE',  color:'#888',    icon:'✓',  credits:10 },
     pro:   { label:'PRO',   color:'#00FFB2', icon:'⭐', credits:150 },
     elite: { label:'ELITE', color:'#C9A84C', icon:'💎', credits:600 },
   }
-  const cfg = PLAN_CONFIG[plan] ?? PLAN_CONFIG.pro
+  const cfg = PLAN_CONFIG[plan] ?? PLAN_CONFIG.free
 
   return (
     <div style={{ minHeight:'100vh', background:'#020408', display:'flex', alignItems:'center', justifyContent:'center', padding:'2rem', fontFamily:BODY, position:'relative', overflow:'hidden' }}>
@@ -71,9 +76,9 @@ export default function PaymentSuccess() {
           <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:16 }}>
             {[
               { l:'PLAN ACTIF', v:cfg.label, c:cfg.color },
-              { l:'CRÉDITS', v:`${credits || cfg.credits}`, c:'#00FFB2' },
-              { l: lang === 'en' ? 'ANALYSES' : 'ANALYSES', v: lang === 'en' ? 'Unlimited' : 'Illimitées', c:'var(--ac2)' },
-              { l:'SMC', v: lang === 'en' ? 'Active ✓' : 'Activé ✓', c:'#00FFB2' },
+              { l:'SOLDE CRÉDITS', v:String(credits), c:'#00FFB2' },
+              { l: lang === 'en' ? 'MONTHLY CREDITS' : 'CRÉDITS / MOIS', v:String(cfg.credits), c:'var(--ac2)' },
+              { l: lang === 'en' ? 'ANALYSIS COST' : 'COÛT PAR ANALYSE', v:lang === 'en' ? '1 credit' : '1 crédit', c:'#00FFB2' },
             ].map(s => (
               <div key={s.l} style={{ textAlign:'center' }}>
                 <div style={{ fontFamily:HUD, fontSize:18, fontWeight:900, color:s.c, marginBottom:4 }}>{s.v}</div>

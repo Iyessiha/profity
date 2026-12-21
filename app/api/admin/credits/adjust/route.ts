@@ -15,9 +15,11 @@ export async function POST(req: NextRequest) {
   const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL ?? 'https://placeholder.supabase.co', process.env.SUPABASE_SERVICE_ROLE_KEY ?? 'placeholder-svc-key')
   const { data: prof } = await admin.from('profiles').select('id').eq('email', email).single()
   if (!prof) return NextResponse.json({ error: `User ${email} introuvable` }, { status: 404 })
-  const { error } = await admin.rpc('add_credits', {
-    p_user_id: prof.id, p_amount: amount,
-    p_type: 'admin_adjust', p_description: `Admin: ${reason}`,
+  const { error } = await admin.from('credit_ledger').insert({
+    user_id: prof.id,
+    amount,
+    reason: `admin_adjustment: ${String(reason).slice(0, 180)}`,
+    actor_id: auth.user.id,
   })
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ success: true, user_id: prof.id, amount })

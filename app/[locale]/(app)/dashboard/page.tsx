@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
-import { getTranslations, getLocale } from "next-intl/server";
+import { getLocale } from "next-intl/server";
 import { createClient } from "@/lib/supabase/server";
 import Link from "next/link";
 
 export const metadata: Metadata = { title: "Dashboard — ProfityX" };
 
-const HUD     = "'Orbitron', monospace";
-const BODY    = "'Rajdhani', sans-serif";
-const BG      = "#020408";
+const HUD     = "'Archivo Variable', sans-serif";
+const BODY    = "'Source Sans 3 Variable', sans-serif";
 const SURFACE = "#0a0f1a";
 const SURFACE2 = "#0d1520";
 const BORDER  = "rgba(0,255,178,0.08)";
@@ -29,8 +28,7 @@ const DIR_COLOR = (d: string) =>
   d?.toUpperCase().includes("LONG") || d?.toUpperCase().includes("BUY") ? GREEN : RED;
 
 export default async function DashboardPage() {
-  const [t, locale, supabase] = await Promise.all([
-    getTranslations("dashboard"),
+  const [locale, supabase] = await Promise.all([
     getLocale(),
     createClient(),
   ]);
@@ -67,7 +65,27 @@ export default async function DashboardPage() {
     .eq("tier", tier)
     .single();
   const quota        = allowanceRow?.analyses_monthly ?? 5;
-  const usagePct     = quota > 0 ? Math.min((used / quota) * 100, 100) : 100;
+  const dashboardNow = new Date();
+  const todayUtc     = dashboardNow.toISOString().slice(0, 10);
+  const [{ data: dailyUsage }, { data: wallet }, { data: upcomingEvents }, { data: watchlist }, { data: activeChallenge }] = await Promise.all([
+    supabase.from("analysis_daily_usage").select("analyses")
+      .eq("user_id", user!.id).eq("usage_date", todayUtc).maybeSingle(),
+    supabase.from("credit_wallets").select("balance").eq("user_id", user!.id).maybeSingle(),
+    supabase.from("economic_events").select("id,title,country,currency,scheduled_at,impact")
+      .gte("scheduled_at", dashboardNow.toISOString())
+      .lte("scheduled_at", new Date(dashboardNow.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString())
+      .eq("impact", "high").is("actual", null)
+      .order("scheduled_at", { ascending: true }).limit(3),
+    supabase.from("watchlist_items").select("symbol")
+      .eq("user_id", user!.id).order("sort_order", { ascending: true }).limit(5),
+    supabase.from("challenges").select("id,firm_name,phase,currency,profit_target_minor,started_at")
+      .eq("user_id", user!.id).eq("status", "active")
+      .order("started_at", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  const todayUsed    = dailyUsage?.analyses ?? 0;
+  const effectiveUsed = tier === "free" ? todayUsed : used;
+  const effectiveQuota = tier === "free" ? 3 : quota;
+  const usagePct     = effectiveQuota > 0 ? Math.min((effectiveUsed / effectiveQuota) * 100, 100) : 100;
   const usageColor   = usagePct > 80 ? RED : usagePct > 60 ? GOLD : GREEN;
 
   const { data: recentSignals } = await supabase
@@ -77,12 +95,6 @@ export default async function DashboardPage() {
     .order("created_at", { ascending: false })
     .limit(6);
 
-  const { data: wallet } = await supabase
-    .from("credit_wallets")
-    .select("balance")
-    .eq("user_id", user!.id)
-    .single();
-
   const displayName  = profile?.display_name ?? profile?.public_id ?? user!.email?.split("@")[0] ?? "Trader";
   const memberSince  = profile?.created_at
     ? new Date(profile.created_at).toLocaleDateString(locale === "fr" ? "fr-FR" : "en-US", { month: "long", year: "numeric" })
@@ -90,7 +102,6 @@ export default async function DashboardPage() {
 
   return (
     <>
-      <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
       <div style={{ padding: "32px 36px", maxWidth: 1160, margin: "0 auto", fontFamily: BODY }}>
 
         {/* ── Header ── */}
@@ -124,7 +135,7 @@ export default async function DashboardPage() {
 
           {/* Quick actions */}
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <Link href={`/${locale}/signals`} style={{
+            <Link href={`/${locale}/analysis`} style={{
               display: "inline-flex", alignItems: "center", gap: 8,
               padding: "11px 22px", borderRadius: 12, textDecoration: "none",
               background: `linear-gradient(135deg, ${GREEN}22, ${BLUE}11)`,
@@ -153,9 +164,9 @@ export default async function DashboardPage() {
             display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12,
           }}>
             <span style={{ fontFamily: BODY, fontSize: 14, color: GOLD }}>
-              ✦ Passez Pro — analyses illimitées, signaux news, accès journal avancé
+              ✦ Passez Pro — quota d’analyses supérieur, signaux news et accès journal avancé
             </span>
-            <Link href={`/${locale}/billing`} style={{
+            <Link href={`/${locale}/pricing`} style={{
               fontFamily: HUD, fontSize: 10, fontWeight: 700, letterSpacing: 1, color: GOLD,
               textDecoration: "none", padding: "6px 16px", borderRadius: 8,
               border: "1px solid rgba(201,168,76,0.3)", background: "rgba(201,168,76,0.08)",
@@ -170,10 +181,10 @@ export default async function DashboardPage() {
 
           {/* Analyses */}
           <KpiCard
-            icon="◈" label="Analyses ce mois" color={usageColor}
+            icon="◈" label={tier === "free" ? "Analyses aujourd’hui" : "Analyses ce mois"} color={usageColor}
             glow={`${usageColor}12`}
-            value={`${used} / ${quota >= 9999 ? "∞" : quota}`}
-            sub={`${Math.round(usagePct)}% utilisé`}
+            value={`${effectiveUsed} / ${effectiveQuota >= 9999 ? "∞" : effectiveQuota}`}
+            sub={`${Math.round(usagePct)}% du quota utilisé`}
           >
             <div style={{ marginTop: 12 }}>
               <div style={{ height: 3, borderRadius: 99, background: "rgba(255,255,255,0.06)", overflow: "hidden" }}>
@@ -206,10 +217,12 @@ export default async function DashboardPage() {
             icon="⬡" label="Plan actif" color={plan.color}
             glow={plan.glow}
             value={plan.label}
-            sub={tier === "free" ? "Gratuit — 5 analyses/mois" : tier === "pro" ? "50 analyses/mois" : "Analyses illimitées"}
+            sub={tier === "free"
+              ? (locale === "fr" ? "3 analyses standard par jour · crédits en plus" : "3 standard analyses per day · credits also available")
+              : `${quota.toLocaleString(locale === "fr" ? "fr-FR" : "en-US")} ${locale === "fr" ? "crédits mensuels inclus" : "monthly credits included"}`}
           >
             {tier === "free" && (
-              <Link href={`/${locale}/billing`} style={{
+              <Link href={`/${locale}/pricing`} style={{
                 display: "block", textAlign: "center", marginTop: 12,
                 padding: "7px", borderRadius: 8, textDecoration: "none",
                 fontFamily: HUD, fontSize: 10, fontWeight: 700, color: GOLD, letterSpacing: 1,
@@ -220,6 +233,68 @@ export default async function DashboardPage() {
             )}
           </KpiCard>
         </div>
+
+        {/* ── Daily cockpit ── */}
+        <section aria-label={locale === "fr" ? "Briefing du jour" : "Daily briefing"} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 14, marginBottom: 24 }}>
+          <div style={{ background: SURFACE, border: `1px solid ${BORDER}`, borderRadius: 14, padding: "18px 20px" }}>
+            <div style={{ fontFamily: HUD, fontSize: 10, color: MUTED, letterSpacing: 2, marginBottom: 12 }}>
+              {locale === "fr" ? "CAPACITÉ DU COMPTE" : "ACCOUNT CAPACITY"}
+            </div>
+            <div style={{ fontFamily: HUD, fontSize: 22, fontWeight: 800, color: usageColor }}>
+              {Math.max(0, effectiveQuota - effectiveUsed)} {locale === "fr" ? "restantes" : "remaining"}
+            </div>
+            <div style={{ fontFamily: BODY, fontSize: 12, color: MUTED, marginTop: 6 }}>
+              {locale === "fr"
+                ? `${wallet?.balance ?? 0} crédits disponibles · ${tier === "free" ? "quota journalier" : "quota mensuel"}`
+                : `${wallet?.balance ?? 0} credits available · ${tier === "free" ? "daily quota" : "monthly quota"}`}
+            </div>
+            <Link href={`/${locale}/analysis`} style={{ display: "inline-block", marginTop: 12, color: GREEN, fontFamily: BODY, fontSize: 12, textDecoration: "none" }}>
+              {locale === "fr" ? "Lancer une analyse →" : "Start an analysis →"}
+            </Link>
+          </div>
+
+          <div style={{ background: SURFACE, border: `1px solid ${BORDER}`, borderRadius: 14, padding: "18px 20px" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 12 }}>
+              <div style={{ fontFamily: HUD, fontSize: 10, color: MUTED, letterSpacing: 2 }}>
+                {locale === "fr" ? "AGENDA — IMPACT ÉLEVÉ" : "CALENDAR — HIGH IMPACT"}
+              </div>
+              <Link href={`/${locale}/news`} style={{ color: BLUE, fontFamily: BODY, fontSize: 11, textDecoration: "none" }}>
+                {locale === "fr" ? "Agenda →" : "Calendar →"}
+              </Link>
+            </div>
+            {upcomingEvents?.length ? upcomingEvents.map(event => (
+              <div key={event.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "8px 0", borderTop: `1px solid ${BORDER}` }}>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ overflow: "hidden", color: TEXT, fontFamily: BODY, fontSize: 12, textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{event.title}</div>
+                  <div style={{ color: MUTED, fontFamily: BODY, fontSize: 10, marginTop: 3 }}>{event.country} · {event.currency}</div>
+                </div>
+                <time dateTime={event.scheduled_at} style={{ flexShrink: 0, color: GOLD, fontFamily: BODY, fontSize: 10 }}>
+                  {new Date(event.scheduled_at).toLocaleString(locale === "fr" ? "fr-FR" : "en-US", { weekday: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: prefs?.timezone ?? "UTC" })}
+                </time>
+              </div>
+            )) : <div style={{ color: MUTED, fontFamily: BODY, fontSize: 12, padding: "8px 0" }}>{locale === "fr" ? "Aucun événement majeur à venir cette semaine." : "No major events scheduled this week."}</div>}
+          </div>
+
+          <div style={{ background: SURFACE, border: `1px solid ${BORDER}`, borderRadius: 14, padding: "18px 20px" }}>
+            <div style={{ fontFamily: HUD, fontSize: 10, color: MUTED, letterSpacing: 2, marginBottom: 12 }}>
+              {locale === "fr" ? "ESPACE DE TRAVAIL" : "WORKSPACE"}
+            </div>
+            {activeChallenge ? (
+              <div style={{ marginBottom: 14 }}>
+                <div style={{ color: TEXT, fontFamily: HUD, fontSize: 14, fontWeight: 700 }}>{activeChallenge.firm_name}</div>
+                <div style={{ color: MUTED, fontFamily: BODY, fontSize: 11, marginTop: 4 }}>{locale === "fr" ? "Challenge actif · phase" : "Active challenge · phase"} {activeChallenge.phase}</div>
+              </div>
+            ) : (
+              <div style={{ color: MUTED, fontFamily: BODY, fontSize: 12, marginBottom: 12 }}>{locale === "fr" ? "Aucun challenge en cours." : "No active challenge."}</div>
+            )}
+            <Link href={`/${locale}/propfirm`} style={{ display: "block", color: GOLD, fontFamily: BODY, fontSize: 12, textDecoration: "none", marginBottom: 12 }}>
+              {activeChallenge ? (locale === "fr" ? "Ouvrir le challenge →" : "Open challenge →") : (locale === "fr" ? "Configurer un challenge →" : "Set up a challenge →")}
+            </Link>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              {watchlist?.length ? watchlist.map(item => <span key={item.symbol} style={{ padding: "4px 8px", border: `1px solid ${BORDER2}`, borderRadius: 20, color: TEXT, fontFamily: BODY, fontSize: 10 }}>{item.symbol}</span>) : <span style={{ color: MUTED, fontFamily: BODY, fontSize: 11 }}>{locale === "fr" ? "Watchlist vide" : "Watchlist is empty"}</span>}
+            </div>
+          </div>
+        </section>
 
         {/* ── Main content : 2 cols ── */}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 340px", gap: 22 }}>
@@ -235,7 +310,7 @@ export default async function DashboardPage() {
                 <h2 style={{ fontFamily: HUD, fontSize: 11, fontWeight: 700, color: MUTED, letterSpacing: 2, margin: 0, textTransform: "uppercase" }}>
                   Signaux récents
                 </h2>
-                <Link href={`/${locale}/signals`} style={{ fontFamily: BODY, fontSize: 12, color: GREEN, textDecoration: "none" }}>
+                <Link href={`/${locale}/history`} style={{ fontFamily: BODY, fontSize: 12, color: GREEN, textDecoration: "none" }}>
                   Voir tous →
                 </Link>
               </div>
@@ -297,7 +372,7 @@ export default async function DashboardPage() {
                   <p style={{ fontFamily: BODY, fontSize: 14, color: MUTED, margin: "0 0 16px" }}>
                     Aucun signal pour l&apos;instant
                   </p>
-                  <Link href={`/${locale}/signals`} style={{
+                  <Link href={`/${locale}/history`} style={{
                     display: "inline-block",
                     fontFamily: HUD, fontSize: 11, color: GREEN, textDecoration: "none",
                     padding: "8px 20px", borderRadius: 8,
@@ -374,11 +449,9 @@ export default async function DashboardPage() {
                 </span>
               </div>
               <div style={{ fontFamily: BODY, fontSize: 14, color: MUTED, lineHeight: 1.7 }}>
-                <div>{used} / {quota >= 9999 ? "∞" : quota} analyses ce mois</div>
+                <div>{effectiveUsed} / {effectiveQuota >= 9999 ? "∞" : effectiveQuota} {tier === "free" ? "analyses aujourd’hui" : "crédits utilisés ce mois"}</div>
                 <div>XP total : {xp.toLocaleString("fr")}</div>
-                {(wallet?.balance ?? 0) > 0 && (
-                  <div>Crédits : {wallet!.balance}</div>
-                )}
+                <div>Crédits disponibles : {wallet?.balance ?? 0}</div>
               </div>
               <div style={{ marginTop: 12, height: 3, borderRadius: 99, background: "rgba(255,255,255,0.06)", overflow: "hidden" }}>
                 <div style={{
@@ -387,7 +460,7 @@ export default async function DashboardPage() {
                 }} />
               </div>
               {tier === "free" && (
-                <Link href={`/${locale}/billing`} style={{
+                <Link href={`/${locale}/pricing`} style={{
                   display: "block", textAlign: "center", marginTop: 14,
                   padding: "9px", borderRadius: 10, textDecoration: "none",
                   fontFamily: HUD, fontSize: 10, fontWeight: 700, color: GOLD, letterSpacing: 1,
@@ -404,9 +477,9 @@ export default async function DashboardPage() {
                 Navigation rapide
               </h3>
               {[
-                { label: "◈  Mes signaux",       href: `/${locale}/signals` },
+                { label: "◈  Mes signaux",       href: `/${locale}/history` },
                 { label: "◎  Journal de trading", href: `/${locale}/journal` },
-                { label: "◇  Calendrier éco.",   href: `/${locale}/calendar` },
+                { label: "◇  Calendrier éco.",   href: `/${locale}/news` },
                 { label: "⬡  Paramètres",        href: `/${locale}/settings` },
               ].map(({ label, href }) => (
                 <Link key={href} href={href} style={{

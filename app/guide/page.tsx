@@ -180,7 +180,7 @@ const FAQ = {
     { q: 'Comment annuler mon abonnement ?', a: 'Depuis Paramètres → Abonnement. Votre accès reste actif jusqu\'à la fin de la période en cours.' },
   ],
   en: [
-    { q: 'How many credits does an analysis cost?', a: 'Each AI analysis uses 1 credit. PRO and ELITE plans include unlimited monthly credits.' },
+    { q: 'How many credits does an analysis cost?', a: 'Each standard chart analysis uses 1 credit. Pro includes 150 credits per month and Elite includes 600 credits per month.' },
     { q: 'Can the AI be wrong?', a: 'Yes. The AI is a decision-support tool, not an oracle. Always validate the signal with your own analysis before trading.' },
     { q: 'Is my data private?', a: 'Yes. Your analyses are private by default. You explicitly choose which ones to share on /results.' },
     { q: 'Can I use ProfityX on mobile?', a: 'Yes, ProfityX is mobile-optimized. You can even add it to your home screen from Safari or Chrome.' },

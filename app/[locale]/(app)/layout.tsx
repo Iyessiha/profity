@@ -14,16 +14,24 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("public_id, display_name, is_admin")
+    .select("public_id, display_name, is_admin, suspended")
     .eq("id", user.id)
     .single();
+
+  if (profile?.suspended) {
+    await supabase.auth.signOut();
+    const locale = await getLocale();
+    redirect(`/${locale}/suspended`);
+  }
 
   const t = await getTranslations("dashboard");
 
   const nav = [
     { key: "sidebarDashboard", href: "dashboard", icon: "⬡" },
-    { key: "sidebarSignals",   href: "signals",   icon: "◈" },
-    { key: "sidebarSettings",  href: "settings",  icon: "◎" },
+    { key: "sidebarAnalysis", href: "analysis", icon: "◈" },
+    { key: "sidebarSignals", href: "history", icon: "◇" },
+    { key: "sidebarJournal", href: "journal", icon: "▤" },
+    { key: "sidebarSettings", href: "settings", icon: "◎" },
   ];
 
   return (

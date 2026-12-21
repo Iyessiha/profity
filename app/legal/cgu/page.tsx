@@ -17,7 +17,7 @@ export default function CGU() {
       <p>Vous êtes responsable de la confidentialité de vos identifiants de connexion. Vous vous engagez à fournir des informations exactes lors de votre inscription et à ne pas partager votre accès avec des tiers. Toute activité réalisée depuis votre compte est réputée effectuée par vous. En cas de compromission de votre compte, contactez-nous immédiatement à monweci@gmail.com.</p>
 
       <H2>4. Abonnements et paiements</H2>
-      <p>ProfityX propose un accès gratuit (Starter) ainsi que des abonnements payants (Pro à 17 500 FCFA/mois et Elite à 35 000 FCFA/mois) renouvelés automatiquement chaque mois. Le paiement est traité par GeniusPay. Vous pouvez annuler votre abonnement à tout moment depuis vos paramètres ; l'accès aux fonctionnalités premium est maintenu jusqu'à la fin de la période en cours.</p>
+      <p>ProfityX propose un accès gratuit (Free) ainsi que des offres payantes : Pro à 17 500 FCFA/mois ou 150 000 FCFA/an, et Elite à 35 000 FCFA/mois ou 300 000 FCFA/an. Les paiements sont ponctuels et le renouvellement doit être effectué par l’utilisateur ; aucun prélèvement automatique n’est effectué. Pro comprend 150 crédits par mois et Elite 600 crédits par mois. Une analyse standard de graphique consomme 1 crédit. Le plan Free reçoit 10 crédits à l’inscription et est limité à 3 analyses standard par jour. Le paiement est traité par le prestataire indiqué au moment du paiement.</p>
 
       <H2>5. Système de crédits</H2>
       <p>ProfityX utilise un système de crédits pour quantifier l'utilisation des analyses IA. Un crédit correspond à une analyse de graphique ou à un signal d'annonce macroéconomique. Les crédits fonctionnent selon les règles suivantes :</p>

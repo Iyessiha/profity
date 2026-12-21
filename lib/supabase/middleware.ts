@@ -2,10 +2,9 @@ import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 
 /**
- * Creates a Supabase client that refreshes the user's session on every request.
- *
- * Returns both the client (for checking auth state in middleware) and the
- * response whose cookies carry the refreshed tokens back to the browser.
+ * Refresh a session and reject accounts an administrator has suspended.
+ * The profile lookup is protected by the user's own RLS policy; the check runs
+ * centrally so direct API calls receive the same suspension enforcement as pages.
  */
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
@@ -19,9 +18,7 @@ export async function updateSession(request: NextRequest) {
           return request.cookies.getAll();
         },
         setAll(cookiesToSet) {
-          for (const { name, value } of cookiesToSet) {
-            request.cookies.set(name, value);
-          }
+          for (const { name, value } of cookiesToSet) request.cookies.set(name, value);
           supabaseResponse = NextResponse.next({ request });
           for (const { name, value, options } of cookiesToSet) {
             supabaseResponse.cookies.set(name, value, options);
@@ -31,9 +28,19 @@ export async function updateSession(request: NextRequest) {
     },
   );
 
-  // Refresh the session. The result is not used here, but calling getUser()
-  // triggers the token refresh that writes new cookies into supabaseResponse.
-  await supabase.auth.getUser();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { response: supabaseResponse, suspended: false };
 
-  return supabaseResponse;
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("suspended")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (profile?.suspended) {
+    await supabase.auth.signOut();
+    return { response: supabaseResponse, suspended: true };
+  }
+
+  return { response: supabaseResponse, suspended: false };
 }
