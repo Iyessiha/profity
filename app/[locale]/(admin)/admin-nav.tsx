@@ -3,14 +3,14 @@
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { logout } from "@/app/[locale]/(auth)/actions";
+import styles from "./admin-nav.module.css";
 
-const HUD  = "'Orbitron', monospace";
-const BODY = "'Rajdhani', sans-serif";
+const HUD  = "'Archivo Variable', sans-serif";
+const BODY = "'Source Sans 3 Variable', sans-serif";
 const SURFACE = "#0a0f1a";
 const BORDER  = "rgba(0,255,178,0.08)";
 const GREEN   = "#00FFB2";
 const BLUE    = "#00D4FF";
-const GOLD    = "#C9A84C";
 const TEXT    = "#c8d8e8";
 const MUTED   = "rgba(200,216,232,0.45)";
 
@@ -46,7 +46,7 @@ export function AdminNav({
   ];
 
   return (
-    <div style={{
+    <div className={styles.sidebar} style={{
       width: 240, minHeight: "100vh", background: SURFACE,
       borderRight: `1px solid ${BORDER}`,
       display: "flex", flexDirection: "column", flexShrink: 0,

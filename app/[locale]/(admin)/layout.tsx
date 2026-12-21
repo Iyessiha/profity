@@ -2,9 +2,10 @@ import { redirect } from "next/navigation";
 import { getLocale } from "next-intl/server";
 import { createClient } from "@/lib/supabase/server";
 import { AdminNav } from "./admin-nav";
+import styles from "./admin-layout.module.css";
 
 const BG = "#020408";
-const BODY = "'Rajdhani', sans-serif";
+const BODY = "'Source Sans 3 Variable', sans-serif";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createClient();
@@ -17,9 +18,15 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("is_admin, display_name, public_id")
+    .select("is_admin, display_name, public_id, suspended")
     .eq("id", user.id)
     .single();
+
+  if (profile?.suspended) {
+    await supabase.auth.signOut();
+    const locale = await getLocale();
+    redirect(`/${locale}/suspended`);
+  }
 
   if (!profile?.is_admin) {
     const locale = await getLocale();
@@ -31,19 +38,13 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   return (
     <>
-      <link
-        href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;400;500;600;700&display=swap"
-        rel="stylesheet"
-      />
-      <div style={{ display: "flex", minHeight: "100vh", background: BG, fontFamily: BODY }}>
+      <div className={styles.shell} style={{ minHeight: "100vh", background: BG, fontFamily: BODY }}>
         <AdminNav
           locale={locale}
           displayName={displayName}
           publicId={profile.public_id ?? ""}
         />
-        <main style={{ flex: 1, minHeight: "100vh", overflowY: "auto" }}>
-          {children}
-        </main>
+        <main className={styles.main}>{children}</main>
       </div>
     </>
   );

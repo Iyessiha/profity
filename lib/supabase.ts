@@ -32,32 +32,29 @@ export const supabaseAdmin = new Proxy({} as SupabaseClient, {
 })
 
 // ============================================================
-// Vérifier et consommer un quota analyse
-// Les admins et le plan Elite ont un accès illimité (pas de consommation)
+// Réserver puis finaliser une analyse via le ledger canonique.
 // ============================================================
 export async function checkAndConsumeAnalysisQuota(userId: string): Promise<boolean> {
-  // Vérifier si admin → accès vraiment illimité
-  // Elite = cap à 500/mois via la DB (use_analysis_quota gère)
-  const { data: profile } = await supabaseAdmin
-    .from('profiles')
-    .select('is_admin, user_plan')
-    .eq('id', userId)
-    .single()
-
-  if (profile?.is_admin) {
-    return true // admins : pas de comptage
-  }
-
-  // Tous les plans (y compris Elite) passent par la fonction DB
-  // qui respecte les caps mensuel + journalier
-  const { data, error } = await supabaseAdmin
-    .rpc('use_analysis_quota', { p_user_id: userId })
-
-  if (error) {
-    console.error('[Quota] Erreur vérification analyse:', error)
+  const { data: reservationId, error } = await supabaseAdmin.rpc(
+    'reserve_analysis_credit',
+    { for_user: userId },
+  )
+  if (error || !reservationId) {
+    if (error) console.error('[Quota] Erreur réservation analyse:', error.message)
     return false
   }
-  return data === true
+
+  const { data: completed, error: completeError } = await supabaseAdmin.rpc(
+    'complete_analysis_reservation',
+    { reservation_id: reservationId },
+  )
+  if (completeError || completed !== true) {
+    await supabaseAdmin.rpc('refund_analysis_reservation', {
+      reservation_id: reservationId,
+    })
+    return false
+  }
+  return true
 }
 
 // ============================================================
@@ -103,72 +100,97 @@ export async function getProfile(userId: string) {
 // Sauvegarder une analyse de chart
 // ============================================================
 export async function saveChartAnalysis(params: {
-  userId:      string
-  imageUrl?:   string
-  pair?:       string
-  timeframe?:  string
-  direction:   string
-  entry:       number
-  stopLoss:    number
-  tp1:         number
-  tp2?:        number | null
-  tp3?:        number | null
-  rrRatio:     number
-  conclusion:  string
+  userId: string
+  imageUrl?: string
+  pair?: string
+  timeframe?: string
+  direction: string
+  entry: number
+  stopLoss: number
+  tp1: number
+  tp2?: number | null
+  tp3?: number | null
+  rrRatio: number
+  conclusion: string
   rawAnalysis: string
-  locale:      string
-  // Champs SMC
-  marketState?:       string | null
-  confidence?:        string | null
-  smcAnalysis?:       string | null
+  locale: string
+  marketState?: string | null
+  confidence?: string | null
+  smcAnalysis?: string | null
   confluenceFactors?: string[] | null
-  orderType?:         string | null
-  trend?:             string | null
-  orderBlock?:        object | null
-  fvg?:               object | null
-  bosLevel?:          number | null
-  chochLevel?:        number | null
-  liquidityHigh?:     number | null
-  liquidityLow?:      number | null
-  // Champs annotation chart (Pro/Elite)
-  chartRange?:        { high: number; low: number } | null
-  annotations?:       object[] | null
-}) {
-  const { error } = await supabaseAdmin
-    .from('chart_analyses')
-    .insert({
-      user_id:            params.userId,
-      image_url:          params.imageUrl,
-      pair:               params.pair,
-      timeframe:          params.timeframe,
-      direction:          params.direction,
-      entry:              params.entry,
-      stop_loss:          params.stopLoss,
-      tp1:                params.tp1,
-      tp2:                params.tp2 ?? null,
-      tp3:                params.tp3 ?? null,
-      rr_ratio:           params.rrRatio,
-      conclusion:         params.conclusion,
-      raw_analysis:       params.rawAnalysis,
-      locale:             params.locale,
-      market_state:       params.marketState ?? null,
-      confidence:         params.confidence ?? null,
-      smc_analysis:       params.smcAnalysis ?? null,
-      confluence_factors: params.confluenceFactors ?? null,
-      order_type:         params.orderType ?? null,
-      trend:              params.trend ?? null,
-      order_block:        params.orderBlock ?? null,
-      fvg:                params.fvg ?? null,
-      bos_level:          params.bosLevel ?? null,
-      choch_level:        params.chochLevel ?? null,
-      liquidity_high:     params.liquidityHigh ?? null,
-      liquidity_low:      params.liquidityLow ?? null,
-      chart_range:        params.chartRange ?? null,
-      annotations:        params.annotations ?? null,
-    })
+  orderType?: string | null
+  trend?: string | null
+  orderBlock?: object | null
+  fvg?: object | null
+  bosLevel?: number | null
+  chochLevel?: number | null
+  liquidityHigh?: number | null
+  liquidityLow?: number | null
+  chartRange?: { high: number; low: number } | null
+  annotations?: object[] | null
+}): Promise<{ signalId: string | null; error?: string }> {
+  const direction = params.direction === 'NEUTRE' || params.direction === 'NEUTRAL'
+    ? 'NEUTRAL'
+    : params.direction === 'SHORT' ? 'SHORT' : 'LONG'
+  const orderTypes = ['BUY_LIMIT', 'SELL_LIMIT', 'BUY_STOP', 'SELL_STOP', 'MARKET_BUY', 'MARKET_SELL', 'WAIT']
+  const fallbackOrder = direction === 'SHORT' ? 'MARKET_SELL' : direction === 'NEUTRAL' ? 'WAIT' : 'MARKET_BUY'
+  const orderType = params.orderType && orderTypes.includes(params.orderType.toUpperCase())
+    ? params.orderType.toUpperCase()
+    : fallbackOrder
+  const symbol = (params.pair ?? 'UNKNOWN').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12)
+  const timeframe = (params.timeframe ?? '').toUpperCase()
+  const supportedTimeframes = ['M1','M2','M3','M4','M5','M6','M10','M12','M15','M20','M30','H1','H2','H3','H4','H6','H8','H12','D1','D2','D3','W1','MN1']
+  if (!symbol || !supportedTimeframes.includes(timeframe)) {
+    return { signalId: null, error: 'Symbole ou timeframe non pris en charge' }
+  }
 
-  if (error) console.error('[DB] Erreur sauvegarde chart:', error)
-  return !error
+  const takeProfits = [params.tp1, params.tp2, params.tp3].filter(
+    (value): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0,
+  )
+  const confidence = ['HIGH', 'MEDIUM', 'LOW'].includes((params.confidence ?? '').toUpperCase())
+    ? params.confidence!.toUpperCase()
+    : null
+  const trend = ['BULLISH', 'BEARISH', 'RANGING'].includes((params.trend ?? '').toUpperCase())
+    ? params.trend!.toUpperCase()
+    : null
+  const structure = {
+    ...(params.orderBlock ? { order_block: params.orderBlock } : {}),
+    ...(params.fvg ? { fair_value_gap: params.fvg } : {}),
+    ...(params.bosLevel ? { bos_level: params.bosLevel } : {}),
+    ...(params.chochLevel ? { choch_level: params.chochLevel } : {}),
+    ...(params.liquidityHigh ? { liquidity_high: params.liquidityHigh } : {}),
+    ...(params.liquidityLow ? { liquidity_low: params.liquidityLow } : {}),
+    ...(params.chartRange ? { chart_range: params.chartRange } : {}),
+    ...(params.annotations?.length ? { annotations: params.annotations } : {}),
+  }
+
+  const { data, error } = await supabaseAdmin
+    .from('signals')
+    .insert({
+      user_id: params.userId,
+      symbol,
+      timeframe,
+      direction,
+      order_type: orderType,
+      entry: params.entry,
+      stop_loss: params.stopLoss,
+      take_profits: takeProfits,
+      reward_risk: params.rrRatio,
+      conclusion: params.conclusion,
+      confidence,
+      trend,
+      confluences: params.confluenceFactors ?? null,
+      reasoning: [params.smcAnalysis, params.rawAnalysis].filter(Boolean).join('\n\n') || null,
+      structure,
+    })
+    .select('id')
+    .single()
+
+  if (error) {
+    console.error('[DB] Erreur sauvegarde signal:', error.message)
+    return { signalId: null, error: error.message }
+  }
+  return { signalId: data.id }
 }
 
 // ============================================================

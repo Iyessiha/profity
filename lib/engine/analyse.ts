@@ -65,6 +65,37 @@ function configForTier(tier: "free" | "pro" | "elite") {
 // ── Main ─────────────────────────────────────────────────────────────────────
 
 export async function analyse(req: AnalysisRequest): Promise<EngineResult> {
+  const supabase = await createClient();
+  const { data: reservationId, error: reserveError } = await supabase.rpc(
+    "reserve_analysis_credit",
+  );
+
+  if (reserveError || !reservationId) {
+    throw new Error("credits_or_daily_limit_exceeded");
+  }
+
+  try {
+    const result = await analyseReserved(req, supabase);
+    const { data: completed, error: completeError } = await supabase.rpc(
+      "complete_analysis_reservation",
+      { reservation_id: reservationId },
+    );
+    if (completeError || completed !== true) {
+      throw new Error("Engine: failed to finalize credit reservation");
+    }
+    return result;
+  } catch (error) {
+    await supabase.rpc("refund_analysis_reservation", {
+      reservation_id: reservationId,
+    });
+    throw error;
+  }
+}
+
+async function analyseReserved(
+  req: AnalysisRequest,
+  supabase: Awaited<ReturnType<typeof createClient>>,
+): Promise<EngineResult> {
   const { symbol, timeframe, candles, tier, userId } = req;
 
   // 1. Preprocess (zero tokens)
@@ -113,8 +144,6 @@ export async function analyse(req: AnalysisRequest): Promise<EngineResult> {
   const costMicros = estimateCost(model, inputTokens, outputTokens);
 
   // 6. Persist to database
-  const supabase = await createClient();
-
   const { data: signal, error: sigErr } = await supabase
     .from("signals")
     .insert({

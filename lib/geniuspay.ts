@@ -36,6 +36,17 @@ export const PLAN_PRICES: Record<string, Record<string, number>> = {
   MAD: { free: 0, pro: 450,   elite: 900   },
 }
 
+// Annual checkout charges 10 monthly periods (12 months of access).
+export const PLAN_ANNUAL_PRICES: Record<string, Record<string, number>> = {
+  XOF: { pro: 150000, elite: 300000 },
+  XAF: { pro: 150000, elite: 300000 },
+  USD: { pro: 290, elite: 590 },
+  EUR: { pro: 270, elite: 540 },
+  GHS: { pro: 5000, elite: 10000 },
+  NGN: { pro: 470000, elite: 940000 },
+  MAD: { pro: 4500, elite: 9000 },
+}
+
 // ─── PACKS DE CRÉDITS ────────────────────────────────────────
 export const CREDIT_PACK_PRICES: Record<string, { credits: number; amount: number; label: string }> = {
   starter:     { credits: 30,  amount: 2000, label: 'Pack Starter — 30 crédits'      },

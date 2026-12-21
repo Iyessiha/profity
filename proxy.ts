@@ -11,6 +11,7 @@ const PUBLIC_SEGMENTS = new Set([
   "/signup",
   "/forgot-password",
   "/reset-password",
+  "/suspended",
   "/verify",
   "/design",
   "/",  // landing page
@@ -33,7 +34,7 @@ export async function proxy(request: NextRequest) {
   const intlResponse = intlMiddleware(request);
 
   // 2. Refresh Supabase session (writes cookies onto intlResponse)
-  const supabaseResponse = await updateSession(request);
+  const { response: supabaseResponse, suspended } = await updateSession(request);
 
   // Merge Supabase cookies into the intl response
   for (const cookie of supabaseResponse.cookies.getAll()) {
@@ -42,8 +43,21 @@ export async function proxy(request: NextRequest) {
     });
   }
 
-  // 3. Check auth for protected routes
+  // 3. Suspended users are blocked centrally, including API endpoints.
   const { pathname } = request.nextUrl;
+  if (suspended) {
+    const locale = pathname.match(/^\/(fr|en)/)?.[1] ?? routing.defaultLocale;
+    if (pathname.includes("/api/")) {
+      const response = NextResponse.json({ error: "Compte suspendu", code: "ACCOUNT_SUSPENDED" }, { status: 403 });
+      for (const cookie of supabaseResponse.cookies.getAll()) response.cookies.set(cookie.name, cookie.value, cookie);
+      return response;
+    }
+    if (!pathname.endsWith("/suspended")) {
+      return NextResponse.redirect(new URL(`/${locale}/suspended`, request.url));
+    }
+  }
+
+  // 4. Check auth for protected routes
   if (!isPublicPath(pathname)) {
     const hasSession = request.cookies
       .getAll()

@@ -513,6 +513,11 @@ export default function LandingClient() {
                     <span style={{ fontFamily: HUD, fontSize: 34, fontWeight: 900, color: '#F0F8FF' }}>{plan.price}</span>
                     <span style={{ fontFamily: BODY, fontSize: 14, color: 'rgba(240,248,255,0.4)' }}>{plan.currency}</span>
                   </div>
+                  {billing === 'annual' && plan.key !== 'free' && (
+                    <div style={{ fontFamily: BODY, fontSize: 12, color: 'rgba(240,248,255,0.45)', marginBottom: 8 }}>
+                      {plan.key === 'pro' ? '12 500' : '25 000'} FCFA/mois en équivalent annuel
+                    </div>
+                  )}
                   <div style={{ fontFamily: BODY, fontSize: 14, color: plan.color, marginBottom: 28, opacity: 0.8 }}>{plan.credits} · {plan.analyses}</div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 32 }}>
                     {plan.features.map(f => (

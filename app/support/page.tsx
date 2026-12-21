@@ -80,7 +80,7 @@ export default function SupportPage() {
           {[
             ['Comment fonctionne l\'analyse IA ?', 'Uploadez un screenshot de votre chart. L\'IA l\'analyse et vous donne Entrée, Stop Loss et Take Profit en quelques secondes.'],
             ['Comment upgrader mon plan ?', 'Allez dans Paramètres → Abonnement, ou cliquez sur "Passer Pro" dans le dashboard.'],
-            ['Mes quotas ne se sont pas renouvelés', 'Les quotas se renouvellent le 1er de chaque mois. Si le problème persiste, contactez-nous sur WhatsApp.'],
+            ['Mes crédits Pro/Elite ne se sont pas renouvelés', 'Les crédits des abonnements Pro et Elite sont attribués mensuellement pendant la période active. Si le problème persiste, contactez-nous sur WhatsApp.'],
             ['Comment activer les notifications push ?', 'Paramètres → Notifications → Activer les alertes. Autorisez les notifications dans votre navigateur.'],
           ].map(([q, r]) => (
             <details key={q as string} style={{ borderBottom:'1px solid var(--bd)', paddingBottom:'0.75rem', marginBottom:'0.75rem' }}>

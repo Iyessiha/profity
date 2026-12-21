@@ -134,16 +134,16 @@ function UpgradePopup({ onClose, locale }: { onClose: () => void; locale: string
       <PopCard color="#00FFB2" icon="⭐" tag={fr ? 'FONCTIONNALITÉ PRO' : 'PRO FEATURE'}
         title={fr ? 'Passe au Plan Pro' : 'Upgrade to Pro'}
         body={fr
-          ? 'Cette fonctionnalité est réservée aux membres <b>Pro</b> et <b>Elite</b>.<br/>Accède aux analyses illimitées, au chart annoté et aux signaux SMC complets.'
-          : 'This feature is for <b>Pro</b> and <b>Elite</b> members.<br/>Get unlimited analyses, annotated charts and full SMC signals.'}
+          ? 'Pro inclut <b>150 crédits par mois</b> et Elite <b>600 crédits par mois</b>. Une analyse standard de graphique consomme 1 crédit.'
+          : 'Pro includes <b>150 credits per month</b> and Elite includes <b>600 credits per month</b>. One standard chart analysis uses one credit.'}
         cta={fr ? '✦ VOIR LES PLANS' : '✦ SEE PLANS'}
         ctaHref="/pricing"
         ctaSecondary={fr ? 'Rester en Free' : 'Stay on Free'}
         onClose={onClose}>
         <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:8, marginBottom:4 }}>
           {[
-            { plan:'PRO', price:planPrice(locale, 'pro'), color:'#00FFB2',  features: fr ? ['Analyses illimitées','Chart annoté','SMC complet'] : ['Unlimited analyses','Annotated chart','Full SMC'] },
-            { plan:'ELITE', price:planPrice(locale, 'elite'), color:'#C9A84C', features: fr ? ['Tout Pro','Annotations précises','Priorité IA'] : ['Everything in Pro','Precise annotations','AI priority'] },
+            { plan:'PRO', price:planPrice(locale, 'pro'), color:'#00FFB2',  features: fr ? ['150 crédits/mois','1 crédit par analyse','Analyses SMC'] : ['150 credits/month','1 credit per analysis','SMC analysis'] },
+            { plan:'ELITE', price:planPrice(locale, 'elite'), color:'#C9A84C', features: fr ? ['600 crédits/mois','1 crédit par analyse','Analyses SMC'] : ['600 credits/month','1 credit per analysis','SMC analysis'] },
           ].map(p => (
             <div key={p.plan} style={{
               background:`${p.color}08`, border:`1px solid ${p.color}20`,
@@ -304,16 +304,16 @@ function After3Popup({ onClose, locale }: { onClose: () => void; locale: string 
       <PopCard color="#FF6B35" icon="🔥" tag={fr ? 'TU PRENDS LE RYTHME !' : "YOU'RE ON A ROLL!"}
         title={fr ? 'Passe au niveau supérieur' : 'Level up your trading'}
         body={fr
-          ? 'Tu as déjà réalisé <b>3 analyses</b> avec l\'IA ! Nos membres Pro font en moyenne <b>15 analyses/semaine</b>.<br/>Analyses illimitées + chart annoté pour ' + planPricePerPeriod('fr', 'pro') + '.'
-          : 'You\'ve already done <b>3 analyses</b> with the AI! Pro members average <b>15 analyses/week</b>.<br/>Unlimited analyses + annotated chart for ' + planPricePerPeriod('en', 'pro') + '.'}
+          ? 'Tu as déjà réalisé <b>3 analyses</b> avec l’IA. Pro inclut 150 crédits par mois, soit jusqu’à 150 analyses standard si tous les crédits y sont consacrés, pour ' + planPricePerPeriod('fr', 'pro') + '.'
+          : 'You have completed <b>3 AI analyses</b>. Pro includes 150 credits per month, enough for up to 150 standard analyses if all credits are used for them, for ' + planPricePerPeriod('en', 'pro') + '.'}
         cta={fr ? `⭐ PASSER PRO — ${planPricePerPeriod('fr', 'pro')}` : `⭐ GO PRO — ${planPricePerPeriod('en', 'pro')}`}
         ctaHref="/pricing"
         ctaSecondary={fr ? 'Continuer en Free' : 'Continue for free'}
         onClose={onClose}>
         <div style={{ display:'flex', gap:6, flexWrap:'wrap', marginBottom:4 }}>
           {(fr
-            ? ['Analyses illimitées', 'Chart annoté IA', 'SMC Pro complet', 'Priorité de traitement']
-            : ['Unlimited analyses', 'AI annotated chart', 'Full SMC Pro', 'Priority processing']
+            ? ['150 crédits/mois', '1 crédit par analyse standard', 'SMC avancé']
+            : ['150 credits/month', '1 credit per standard analysis', 'Advanced SMC']
           ).map(f => (
             <span key={f} style={{
               fontFamily:BODY, fontSize:11, color:'rgba(255,107,53,0.8)',

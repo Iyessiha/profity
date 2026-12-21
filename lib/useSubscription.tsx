@@ -133,9 +133,9 @@ const LABELS_EN = {
 }
 
 const FEATURES: Record<PlanKey, string[]> = {
-  free:  ['3 analyses chart / mois', '5 signaux annonces / mois', 'Calendrier économique'],
-  pro:   ['100 analyses chart / mois', 'Signaux annonces illimités', 'Alertes push', 'Historique 90 jours'],
-  elite: ['Analyses illimitées', 'Annonces illimitées', 'Tous les actifs', 'Alertes prioritaires', 'Historique illimité'],
+  free:  ['10 crédits offerts à l’inscription', 'Maximum 3 analyses standard par jour', '1 crédit par analyse'],
+  pro:   ['150 crédits par mois', '1 crédit par analyse standard', 'Analyse SMC avancée'],
+  elite: ['600 crédits par mois', '1 crédit par analyse standard', 'Analyse SMC avancée'],
 }
 
 export function PricingCard({ planKey, currency, currentPlan, onUpgrade, upgrading, locale = 'fr' }: PricingCardProps) {

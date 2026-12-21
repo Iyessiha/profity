@@ -1,10 +1,11 @@
 import { getAdminClient } from "@/lib/supabase/server-admin";
+import { getLocale } from "next-intl/server";
 import Link from "next/link";
 
 export const metadata = { title: "Utilisateurs — Admin ProfityX" };
 
-const HUD    = "'Orbitron', monospace";
-const BODY   = "'Rajdhani', sans-serif";
+const HUD    = "'Archivo Variable', sans-serif";
+const BODY   = "'Source Sans 3 Variable', sans-serif";
 const SURFACE = "#0a0f1a";
 const BORDER  = "rgba(0,255,178,0.08)";
 const GREEN   = "#00FFB2";
@@ -20,8 +21,10 @@ export default async function UsersPage({
   searchParams: Promise<{ q?: string; page?: string }>;
 }) {
   const admin = getAdminClient();
-  const { q, page } = await searchParams;
-  const pageNum  = Math.max(1, parseInt(page ?? "1", 10));
+  const [{ q, page }, locale] = await Promise.all([searchParams, getLocale()]);
+  const requestedPage = Number.parseInt(page ?? "1", 10);
+  const pageNum  = Number.isFinite(requestedPage) ? Math.max(1, requestedPage) : 1;
+  const search = (q ?? "").replace(/[,.*()%\\:"']/g, " ").trim().slice(0, 100);
   const pageSize = 25;
   const from     = (pageNum - 1) * pageSize;
 
@@ -35,7 +38,7 @@ export default async function UsersPage({
     .order("created_at", { ascending: false })
     .range(from, from + pageSize - 1);
 
-  if (q) query = query.or(`email.ilike.%${q}%,public_id.ilike.%${q}%`);
+  if (search) query = query.or(`email.ilike.%${search}%,public_id.ilike.%${search}%`);
 
   const { data: users, count } = await query;
   const totalPages = Math.ceil((count ?? 0) / pageSize);
@@ -103,11 +106,9 @@ export default async function UsersPage({
           </thead>
           <tbody>
             {(users ?? []).map((u) => {
-              const activeSub = (u.subscriptions as any[])
-                ?.filter((s: any) => ["active", "trialing"].includes(s.status))
-                .sort((a: any, b: any) =>
-                  new Date(b.current_period_end).getTime() - new Date(a.current_period_end).getTime()
-                )[0];
+              const activeSub = (u.subscriptions ?? [])
+                .filter((subscription) => ["active", "trialing"].includes(subscription.status) && new Date(subscription.current_period_end) > new Date())
+                .sort((a, b) => (a.tier === "elite" ? 2 : 1) - (b.tier === "elite" ? 2 : 1))[0];
               const tier = activeSub?.tier ?? "free";
 
               return (
@@ -144,7 +145,7 @@ export default async function UsersPage({
                     {new Date(u.created_at).toLocaleDateString("fr")}
                   </td>
                   <td style={{ padding: "13px 20px" }}>
-                    <Link href={`./users/${u.id}`} style={{
+                    <Link href={`/${locale}/admin/users/${u.id}`} style={{
                       fontFamily: BODY, fontSize: 12, color: GREEN,
                       textDecoration: "none", letterSpacing: 0.5,
                     }}>
@@ -174,7 +175,7 @@ export default async function UsersPage({
           {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
             <a
               key={p}
-              href={`?${q ? `q=${q}&` : ""}page=${p}`}
+              href={`?${search ? `q=${encodeURIComponent(search)}&` : ""}page=${p}`}
               style={{
                 display: "inline-block",
                 padding: "6px 14px", borderRadius: 8,

@@ -2,8 +2,8 @@ import { getAdminClient } from "@/lib/supabase/server-admin";
 
 export const metadata = { title: "Abonnements — Admin ProfityX" };
 
-const HUD    = "'Orbitron', monospace";
-const BODY   = "'Rajdhani', sans-serif";
+const HUD    = "'Archivo Variable', sans-serif";
+const BODY   = "'Source Sans 3 Variable', sans-serif";
 const SURFACE = "#0a0f1a";
 const BORDER  = "rgba(0,255,178,0.08)";
 const BORDER2 = "rgba(0,255,178,0.15)";
@@ -36,18 +36,32 @@ export default async function SubscriptionsPage({
   if (tier)   query = query.eq("tier", tier);
   if (status) query = query.eq("status", status);
 
-  const { data: subs, count } = await query;
+  const [{ data: subs, count }, { data: activeRows }] = await Promise.all([
+    query,
+    admin.from("subscriptions")
+      .select("user_id,tier,amount_minor,currency")
+      .in("status", ["active", "trialing"])
+      .gt("current_period_end", new Date().toISOString()),
+  ]);
 
-  const revenue = (subs ?? [])
-    .filter((s) => ["active", "trialing"].includes(s.status))
-    .reduce((sum, s) => sum + s.amount_minor, 0);
-
-  const tierStats = { free: 0, pro: 0, elite: 0 } as Record<string, number>;
-  for (const s of subs ?? []) {
-    if (["active", "trialing"].includes(s.status)) {
-      tierStats[s.tier] = (tierStats[s.tier] ?? 0) + 1;
+  const activeByUser = new Map<string, { tier: string; amount_minor: number; currency: string }>();
+  for (const subscription of activeRows ?? []) {
+    if (subscription.tier !== "pro" && subscription.tier !== "elite") continue;
+    const existing = activeByUser.get(subscription.user_id);
+    if (!existing || (subscription.tier === "elite" && existing.tier !== "elite")) {
+      activeByUser.set(subscription.user_id, {
+        tier: subscription.tier,
+        amount_minor: Number(subscription.amount_minor ?? 0),
+        currency: subscription.currency ?? "XOF",
+      });
     }
   }
+  const revenueXof = [...activeByUser.values()]
+    .filter((subscription) => subscription.currency === "XOF")
+    .reduce((sum, subscription) => sum + subscription.amount_minor, 0);
+
+  const tierStats = { free: 0, pro: 0, elite: 0 } as Record<string, number>;
+  for (const subscription of activeByUser.values()) tierStats[subscription.tier] = (tierStats[subscription.tier] ?? 0) + 1;
 
   return (
     <div style={{ padding: "36px 40px", maxWidth: 1200, margin: "0 auto" }}>
@@ -63,13 +77,13 @@ export default async function SubscriptionsPage({
             <span style={{ fontFamily: BODY, fontSize: 14, fontWeight: 400, color: MUTED }}>({count ?? 0})</span>
           </h1>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <span style={{ fontFamily: BODY, fontSize: 13, color: MUTED }}>MRR estimé</span>
+            <span style={{ fontFamily: BODY, fontSize: 13, color: MUTED }}>Montant actif · XOF</span>
             <span style={{
               fontFamily: HUD, fontSize: 16, fontWeight: 900, color: GREEN,
               padding: "4px 14px", borderRadius: 10,
               background: "rgba(0,255,178,0.08)", border: `1px solid ${BORDER2}`,
             }}>
-              {revenue.toLocaleString("fr")} XOF
+              {revenueXof.toLocaleString("fr-FR")} XOF
             </span>
           </div>
         </div>

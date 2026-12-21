@@ -52,6 +52,11 @@ beforeAll(async () => {
     returns uuid language sql stable as $$
       select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
     $$;
+
+    create or replace function auth.role()
+    returns text language sql stable as $$
+      select coalesce(nullif(current_setting('request.jwt.claim.role', true), ''), current_user);
+    $$;
   `);
 
   const files = (await readdir(MIGRATIONS))
@@ -178,9 +183,10 @@ describe("credits", () => {
       total_spent: number;
     }>(`select balance, total_earned, total_spent from credit_wallets where user_id = $1`, [id]);
 
+    // Every provisioned profile now receives the one-time 10-credit grant.
     expect(res.rows[0]).toEqual({
-      balance: 25,
-      total_earned: 40,
+      balance: 35,
+      total_earned: 50,
       total_spent: 15,
     });
   });
@@ -194,14 +200,102 @@ describe("credits", () => {
 
     await expect(
       db.query(
-        `insert into credit_ledger (user_id, amount, reason) values ($1, -10, 'analysis')`,
+        `insert into credit_ledger (user_id, amount, reason) values ($1, -20, 'analysis')`,
         [id],
       ),
     ).rejects.toThrow();
   });
+
+  it("enforces the monthly allowance including in-flight reservations", async () => {
+    const id = await newUser("pro-monthly-cap@example.com");
+    await db.query(
+      `select process_subscription_payment($1, 'pro', 17500, 'XOF', 'gp-pro-cap', 'monthly', 'Wave')`,
+      [id],
+    );
+    await db.exec(`update tier_allowances set analyses_monthly = 2 where tier = 'pro'`);
+    await actingAs(id);
+
+    const first = await db.query<{ reservation: string }>(`select reserve_analysis_credit() as reservation`);
+    const second = await db.query<{ reservation: string }>(`select reserve_analysis_credit() as reservation`);
+    const blocked = await db.query<{ reservation: string | null }>(`select reserve_analysis_credit() as reservation`);
+    expect(first.rows[0].reservation).toBeTruthy();
+    expect(second.rows[0].reservation).toBeTruthy();
+    expect(blocked.rows[0].reservation).toBeNull();
+
+    await db.query(`select refund_analysis_reservation($1)`, [first.rows[0].reservation]);
+    const retry = await db.query<{ reservation: string | null }>(`select reserve_analysis_credit() as reservation`);
+    expect(retry.rows[0].reservation).toBeTruthy();
+    await db.exec(`update tier_allowances set analyses_monthly = 150 where tier = 'pro'`);
+  });
+
+  it("grants ten welcome credits and enforces three Free analyses per day", async () => {
+    const id = await newUser("free-quota@example.com");
+    await actingAs(id);
+
+    const reservations: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const result = await db.query<{ reservation: string }>(
+        `select reserve_analysis_credit() as reservation`,
+      );
+      reservations.push(result.rows[0].reservation);
+    }
+    const blocked = await db.query<{ reservation: string | null }>(
+      `select reserve_analysis_credit() as reservation`,
+    );
+    expect(blocked.rows[0].reservation).toBeNull();
+
+    const wallet = await db.query<{ balance: number }>(
+      `select balance from credit_wallets where user_id = $1`, [id],
+    );
+    expect(wallet.rows[0].balance).toBe(7);
+
+    await db.query(`select refund_analysis_reservation($1)`, [reservations[0]]);
+    const retry = await db.query<{ reservation: string | null }>(
+      `select reserve_analysis_credit() as reservation`,
+    );
+    expect(retry.rows[0].reservation).toBeTruthy();
+
+    const finalBlock = await db.query<{ reservation: string | null }>(
+      `select reserve_analysis_credit() as reservation`,
+    );
+    expect(finalBlock.rows[0].reservation).toBeNull();
+  });
 });
 
 describe("webhook idempotency", () => {
+  it("activates paid tiers and grants monthly credits idempotently", async () => {
+    const id = await newUser("annual-pro@example.com");
+    await db.query(`update subscriptions set status = 'cancelled' where user_id <> $1`, [id]);
+    const first = await db.query<{ result: { duplicate: boolean; credits: number } }>(
+      `select process_subscription_payment($1, 'pro', 150000, 'XOF', 'gp-annual-1', 'annual', 'Wave') as result`,
+      [id],
+    );
+    expect(first.rows[0].result).toMatchObject({ duplicate: false, credits: 150 });
+
+    const tier = await db.query<{ tier: string }>(`select current_tier($1) as tier`, [id]);
+    expect(tier.rows[0].tier).toBe("pro");
+    const balance = await db.query<{ balance: number }>(
+      `select balance from credit_wallets where user_id = $1`, [id],
+    );
+    expect(balance.rows[0].balance).toBe(160);
+
+    const duplicate = await db.query<{ result: { duplicate: boolean } }>(
+      `select process_subscription_payment($1, 'pro', 150000, 'XOF', 'gp-annual-1', 'annual', 'Wave') as result`,
+      [id],
+    );
+    expect(duplicate.rows[0].result.duplicate).toBe(true);
+    const sameMonth = await db.query<{ granted: number }>(
+      `select grant_monthly_subscription_credits() as granted`,
+    );
+    expect(sameMonth.rows[0].granted).toBe(0);
+
+    await db.exec(`update subscription_credit_grants set grant_month = (date_trunc('month', now()) - interval '1 month')::date`);
+    const nextMonth = await db.query<{ granted: number }>(
+      `select grant_monthly_subscription_credits() as granted`,
+    );
+    expect(nextMonth.rows[0].granted).toBe(1);
+  });
+
   it("rejects a replayed processor event", async () => {
     const insert = `
       insert into webhook_events (provider, external_id, event_type, payload, signature_ok)

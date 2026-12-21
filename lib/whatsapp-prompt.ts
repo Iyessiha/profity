@@ -16,7 +16,7 @@ Tu uploades le screenshot de ton chart TradingView → l'IA analyse avec la mét
 
 ### Plans et tarifs (en FCFA) :
 - FREE : Gratuit · 10 crédits offerts · 1 analyse SMC complète/jour · Journal de trading · Historique
-- PRO : 9 900 FCFA/mois · 150 crédits · SMC illimité · Signaux avant NFP/CPI/FOMC · Alertes de prix · Leaderboard Pro
+- PRO : 17 500 FCFA/mois ou 150 000 FCFA/an · 150 crédits par mois · 1 crédit = 1 analyse standard · renouvellement manuel
 - ELITE : 24 900 FCFA/mois · 600 crédits · Tout Pro + coaching psychologique · Support prioritaire
 
 ### Paires supportées :

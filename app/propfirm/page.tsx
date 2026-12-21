@@ -122,7 +122,7 @@ export default function PropFirmPage() {
                 {locale === 'en' ? '🚀 UPGRADE TO ELITE' : '🚀 PASSER EN ELITE'}
               </a>
               <div style={{ fontFamily:BODY, fontSize:11, color:'var(--tx3)', marginTop:10 }}>
-                {locale === 'en' ? 'Unlimited analyses · All tools · Priority support' : 'Analyses illimitées · Tous les outils · Support prioritaire'}
+                {locale === 'en' ? '150 monthly credits · 1 credit per analysis' : '150 crédits mensuels · 1 crédit par analyse'}
               </div>
             </div>
           </div>

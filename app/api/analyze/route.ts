@@ -4,8 +4,7 @@ import { getBasicPrompt, getAdvancedPrompt, getElitePrompt, getScalpPrompt } fro
 import { parseClaudeJSON, validateChartSignal } from '@/lib/parser'
 import { saveChartAnalysis }         from '@/lib/supabase'
 import { rateLimit }                 from '@/lib/rate-limit'
-import { internalHeaders }           from '@/lib/internal-auth'
-import type { ApiResponse, ChartSignal } from '@/types'
+import type { ApiResponse } from '@/types'
 
 export const dynamic = 'force-dynamic'
 
@@ -34,57 +33,35 @@ export async function POST(req: NextRequest) {
     { auth:{ autoRefreshToken:false, persistSession:false } }
   )
 
-  // ── Utiliser 1 crédit (atomique) ──────────────────────────
-  const { data:hasCredit, error:creditErr } = await admin.rpc('use_credit', {
-    p_user_id: user.id,
-    p_type:    'analysis',
-    p_desc:    'Analyse de chart IA',
+  // Réserver atomiquement un crédit et appliquer le plafond Free de 3/jour.
+  const { data: reservationId, error: creditErr } = await admin.rpc('reserve_analysis_credit', {
+    for_user: user.id,
   })
-
-  if (creditErr || !hasCredit) {
-    // Vérifier le solde pour message adapté
-    const { data:credits } = await admin.from('credits').select('balance').eq('user_id', user.id).single()
-    const balance = credits?.balance ?? 0
+  if (creditErr || !reservationId) {
+    const { data: wallet } = await admin.from('credit_wallets').select('balance').eq('user_id', user.id).single()
     return NextResponse.json<ApiResponse<null>>({
       success: false,
-      error:   balance <= 0
+      error: (wallet?.balance ?? 0) <= 0
         ? 'Crédits épuisés — rechargez pour continuer.'
-        : 'Impossible de déduire le crédit.',
-      code:    'QUOTA_EXCEEDED',
-      data:    { balance } as never,
-    }, { status:429 })
+        : 'Limite de 3 analyses par jour atteinte pour le plan Free.',
+      code: 'QUOTA_EXCEEDED',
+      data: { balance: wallet?.balance ?? 0 } as never,
+    }, { status: 429 })
   }
+  const refundReservation = () => admin.rpc('refund_analysis_reservation', {
+    reservation_id: reservationId,
+  })
 
-  // ── Tier selon le plan + SMC gratuit quotidien ───────────
-  // `anon` n'a pas de session → RLS renvoyait null et TOUS les users étaient traités en « free ».
-  const { data:prof } = await admin.from('profiles').select('user_plan,is_admin,locale').eq('id', user.id).single()
-  const plan   = prof?.user_plan ?? 'free'
-  const locale = (prof?.locale as string) ?? 'fr'
-
-  let tier: 'basic' | 'advanced' | 'elite' = 'basic'
-  let freeDailySmc = false
-  let smcAlreadyUsed = false
-
-  if (prof?.is_admin || plan === 'elite') {
-    tier = 'elite'
-  } else if (plan === 'pro') {
-    tier = 'advanced'
-  } else {
-    // Free : vérifier et consommer le SMC gratuit du jour
-    const admin2 = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL ?? 'https://placeholder.supabase.co',
-      process.env.SUPABASE_SERVICE_ROLE_KEY ?? 'placeholder-svc-key',
-      { auth: { autoRefreshToken: false, persistSession: false } }
-    )
-    const { data: smcResult } = await admin2.rpc('check_free_smc', { p_user_id: user.id })
-    const smc = smcResult as { has_smc: boolean; is_free_daily: boolean; already_used: boolean }
-    if (smc?.has_smc) {
-      tier = 'advanced'
-      freeDailySmc = true
-    } else {
-      smcAlreadyUsed = true
-    }
-  }
+  // Les droits sont calculés depuis les abonnements canonique, jamais depuis
+  // des champs de plan du profil qui ne font pas partie du schéma.
+  const [{ data: profile }, { data: tierData }, { data: preferences }] = await Promise.all([
+    admin.from('profiles').select('is_admin').eq('id', user.id).single(),
+    admin.rpc('current_tier', { for_user: user.id }),
+    admin.from('user_preferences').select('locale').eq('user_id', user.id).single(),
+  ])
+  const plan = profile?.is_admin ? 'elite' : (tierData as string | null) ?? 'free'
+  const locale = preferences?.locale === 'en' ? 'en' : 'fr'
+  const tier: 'basic' | 'advanced' | 'elite' = plan === 'elite' ? 'elite' : plan === 'pro' ? 'advanced' : 'basic'
 
   // ── Mode (swing / scalp) ────────────────────────────────
   let analysisMode: 'swing' | 'scalp' = 'swing'
@@ -123,12 +100,13 @@ export async function POST(req: NextRequest) {
       ? mimeType.split(';')[0] : 'image/jpeg')
   } catch (e) {
     // Rembourser le crédit si erreur lecture
-    await admin.rpc('add_credits', { p_user_id:user.id, p_amount:1, p_type:'refund', p_desc:'Remboursement — erreur image' })
+    await refundReservation()
     return NextResponse.json<ApiResponse<null>>({ success:false, error:'Impossible de lire le fichier — JPG, PNG ou WEBP requis', code:'INVALID_IMAGE' }, { status:400 })
   }
 
   // ── Appel Claude ──────────────────────────────────────────
   let rawText: string
+  let cdUsage: unknown
   try {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -166,46 +144,33 @@ Analyze this chart. READ the visible timeframe (top-left corner or title), exact
     if (!res.ok) {
       const err = await res.text()
       console.error('[Claude]', err)
-      await admin.rpc('add_credits', { p_user_id:user.id, p_amount:1, p_type:'refund', p_desc:'Remboursement — erreur IA' })
+      await refundReservation()
       return NextResponse.json<ApiResponse<null>>({ success:false, error:'Erreur IA — réessayez', code:'AI_ERROR' }, { status:502 })
     }
     const cd = await res.json()
+    cdUsage = cd.usage
     rawText  = cd.content?.[0]?.text ?? ''
 
-    // ── Tracker le coût réel Anthropic ────────────────────
-    try {
-      const usage = cd.usage as { input_tokens?: number; output_tokens?: number } | undefined
-      if (usage?.input_tokens != null) {
-        // Prix claude-sonnet-4-6 : $3/1M input · $15/1M output
-        const inputCost  = (usage.input_tokens  / 1_000_000) * 3
-        const outputCost = (usage.output_tokens ?? 0) / 1_000_000 * 15
-        const totalCost  = inputCost + outputCost
-        await admin.from('api_usage').insert({
-          user_id:       user.id,
-          model:         'claude-sonnet-4-6',
-          type:          'analysis',
-          input_tokens:  usage.input_tokens,
-          output_tokens: usage.output_tokens ?? 0,
-          cost_usd:      totalCost,
-          plan:          tier,
-        })
-      }
-    } catch { /* non-bloquant */ }
+    // La consommation et le coût seront enregistrés avec le signal ci-dessous.
   } catch {
-    await admin.rpc('add_credits', { p_user_id:user.id, p_amount:1, p_type:'refund', p_desc:'Remboursement — erreur réseau IA' })
+    await refundReservation()
     return NextResponse.json<ApiResponse<null>>({ success:false, error:'Connexion IA impossible', code:'AI_ERROR' }, { status:502 })
   }
 
   // ── Parser le signal ──────────────────────────────────────
   const parsed = parseClaudeJSON(rawText)
-  if (!parsed || parsed['error'])
+  if (!parsed || parsed['error']) {
+    await refundReservation()
     return NextResponse.json<ApiResponse<null>>({ success:false, error:parsed?.['error'] as string ?? 'Image non reconnue comme chart.', code:'INVALID_IMAGE' }, { status:422 })
+  }
 
   const signal = validateChartSignal(parsed)
-  if (!signal)
+  if (!signal) {
+    await refundReservation()
     return NextResponse.json<ApiResponse<null>>({ success:false, error:'Signal incomplet', code:'AI_ERROR' }, { status:422 })
+  }
 
-  await saveChartAnalysis({
+  const saved = await saveChartAnalysis({
     userId:             user.id,
     pair:               signal.pair,
     timeframe:          signal.timeframe,
@@ -235,122 +200,46 @@ Analyze this chart. READ the visible timeframe (top-left corner or title), exact
     annotations:        signal.annotations ?? null,
   })
 
-  // ── Lier l'analyse au compte Prop Firm actif ───────────────
-  try {
-    const { data: activePF } = await admin
-      .from('propfirm_tools')
-      .select('*')
-      .eq('user_id', user.id)
-      .eq('status', 'active')
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .single()
-
-    if (activePF) {
-      // Calculer le risque en % basé sur entry/stop_loss
-      let riskPct = 1 // défaut 1% si pas de données
-      if (signal.entry && signal.stop_loss && signal.entry > 0) {
-        riskPct = Math.abs((signal.entry - signal.stop_loss) / signal.entry) * 100
-        riskPct = Math.min(riskPct, activePF.daily_loss) // jamais > daily_loss max
-      }
-
-      const newDailyLoss = Number((activePF.daily_loss_used + riskPct).toFixed(2))
-      const newDrawdown  = Math.max(activePF.current_drawdown, newDailyLoss)
-
-      await admin.from('propfirm_tools').update({
-        daily_loss_used:  newDailyLoss,
-        current_drawdown: newDrawdown,
-        updated_at: new Date().toISOString(),
-      }).eq('id', activePF.id)
-
-      // Alerte si proche de la limite journalière (80%)
-      if (newDailyLoss >= activePF.daily_loss * 0.8) {
-        const isDanger = newDailyLoss >= activePF.daily_loss
-        await admin.from('notifications').insert({
-          user_id: user.id,
-          type: 'propfirm_alert',
-          priority: isDanger ? 'urgent' : 'high',
-          title: isDanger
-            ? `🚨 PROP FIRM — Limite journalière atteinte (${activePF.firm_name})`
-            : `⚠️ PROP FIRM — 80% de la perte journalière (${activePF.firm_name})`,
-          message: isDanger
-            ? `Vous avez utilisé ${newDailyLoss.toFixed(2)}% sur ${activePF.daily_loss}% autorisés. Arrêtez de trader aujourd'hui.`
-            : `Vous avez utilisé ${newDailyLoss.toFixed(2)}% sur ${activePF.daily_loss}% autorisés. Soyez prudent.`,
-          action_url: '/propfirm',
-          action_label: 'Voir mon compte',
-        })
-      }
-    }
-  } catch (_) { /* silencieux — ne bloque pas la réponse */ }
-
-  // Notifier si solde bas après déduction
-  const { data:newBal } = await admin.from('credits').select('balance').eq('user_id', user.id).single()
-  if ((newBal?.balance ?? 0) <= 5 && (newBal?.balance ?? 0) > 0) {
-    await admin.from('notifications').insert({ user_id:user.id, type:'quota_warning', priority:'high',
-      title:`⚡ Il vous reste ${newBal?.balance} crédit${(newBal?.balance ?? 0)>1?'s':''}`,
-      message:'Rechargez vos crédits pour continuer à analyser vos charts.', action_url:'/pricing', action_label:'Recharger' })
-  }
-  if ((newBal?.balance ?? 0) === 0) {
-    await admin.from('notifications').insert({ user_id:user.id, type:'quota_warning', priority:'urgent',
-      title:'🚨 Crédits épuisés', message:'Vous n\'avez plus de crédits. Achetez un pack ou passez à Pro.',
-      action_url:'/pricing', action_label:'Voir les packs' })
+  if (!saved.signalId) {
+    await refundReservation()
+    return NextResponse.json<ApiResponse<null>>({
+      success: false,
+      error: 'Impossible d’enregistrer le signal',
+      code: 'AI_ERROR',
+    }, { status: 500 })
   }
 
-  // Telegram : envoi selon le plan
-  // Free → jamais | PRO → 3/mois | ELITE → illimité
-  try {
-    const { data: tgProf } = await admin.from('profiles')
-      .select('telegram_chat_id, user_plan').eq('id', user.id).single()
+  const usage = cdUsage as { input_tokens?: number; output_tokens?: number } | undefined
+  const inputTokens = usage?.input_tokens ?? 0
+  const outputTokens = usage?.output_tokens ?? 0
+  const { error: usageError } = await admin.from('analysis_usage').insert({
+    user_id: user.id,
+    signal_id: saved.signalId,
+    model: 'claude-sonnet-4-6',
+    input_tokens: inputTokens,
+    output_tokens: outputTokens,
+    cost_micros: Math.round(inputTokens * 3 + outputTokens * 15),
+    tier_at_time: plan,
+  })
 
-    if (tgProf?.telegram_chat_id && tgProf?.user_plan !== 'free') {
-      let canSend = false
+  if (usageError) {
+    await admin.from('signals').delete().eq('id', saved.signalId).eq('user_id', user.id)
+    await refundReservation()
+    return NextResponse.json<ApiResponse<null>>({ success:false, error:'Erreur d’enregistrement', code:'AI_ERROR' }, { status:500 })
+  }
 
-      if (tgProf.user_plan === 'elite') {
-        canSend = true
-      } else if (tgProf.user_plan === 'pro') {
-        // Compter les alertes Telegram envoyées ce mois
-        const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString()
-        const { count } = await admin.from('credit_transactions')
-          .select('id', { count: 'exact' })
-          .eq('user_id', user.id)
-          .eq('type', 'telegram_alert')
-          .gte('created_at', monthStart)
-        const used = count ?? 0
-        canSend = used < 3
+  const { error: completionError } = await admin.rpc('complete_analysis_reservation', {
+    reservation_id: reservationId,
+  })
+  if (completionError) {
+    await admin.from('signals').delete().eq('id', saved.signalId).eq('user_id', user.id)
+    await admin.from('analysis_usage').delete().eq('signal_id', saved.signalId)
+    await refundReservation()
+    return NextResponse.json<ApiResponse<null>>({ success:false, error:'Erreur de finalisation', code:'AI_ERROR' }, { status:500 })
+  }
 
-        if (!canSend) {
-          // Notifier que la limite est atteinte
-          await admin.rpc('notify_user', {
-            p_user_id:     user.id,
-            p_type:        'upsell',
-            p_title:       '📱 Limite Telegram atteinte',
-            p_message:     'Vos 3 alertes Telegram PRO du mois sont épuisées. Passez en ELITE pour des alertes illimitées !',
-            p_action_url:  '/pricing',
-            p_action_label:'Passer en ELITE',
-            p_priority:    'high',
-          })
-        }
-      }
-
-      if (canSend) {
-        const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://profity-x.com'
-        await fetch(`${siteUrl}/api/telegram/send`, {
-          method: 'POST', headers: internalHeaders(),
-          body: JSON.stringify({ chat_id: tgProf.telegram_chat_id, signal }),
-        }).catch(() => {})
-
-        // Logger l'envoi pour comptage PRO
-        if (tgProf.user_plan === 'pro') {
-          await admin.from('credit_transactions').insert({
-            user_id: user.id, amount: 0, type: 'telegram_alert',
-            description: `Alerte Telegram PRO — ${signal.pair}`,
-          })
-        }
-      }
-    }
-  } catch {}
-
-  return NextResponse.json({ success:true, data:signal, free_daily_smc: freeDailySmc, smc_already_used: smcAlreadyUsed, mode: analysisMode }, { status:200 })
+  const { data: wallet } = await admin.from('credit_wallets').select('balance').eq('user_id', user.id).single()
+  return NextResponse.json({ success:true, data:signal, balance:wallet?.balance ?? 0, mode:analysisMode }, { status:200 })
 }
 
 export const maxDuration = 30
